@@ -1,0 +1,23 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Local financial ledger, personal rules & private data (NEVER commit!)
+data/*
+!data/personal_rules.example.json
+data/copilot.db*
+data/personal_rules.json
+data/imports/
+data/digests/
+data/reports/
+data/exports/
+data/inbox/
+data/logs/
+
+# Environment & local secrets
+.env
+.env.*
+
+# OS & logs
+.DS_Store
+*.log

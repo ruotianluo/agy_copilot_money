@@ -1,0 +1,13 @@
+{
+  "name": "agy-copilot",
+  "displayName": "Copilot Money",
+  "version": "2.0.0",
+  "description": "Copilot Money-style personal finance MCP App & ledger: Spending Pace, Multi-Month Cash Flow & Savings Rate, Rollover Category Groups, Keyboard To Review, Order Receipt Matcher (Amazon/Venmo/Gmail), AA Reimbursements, Recurrings Calendar, Investments vs S&P 500, Savings Goals, Manual Assets & Net Worth History, Proactive Alerts/Digest, and Notion Hub.",
+  "logo": "assets/logo.svg",
+  "author": "local",
+  "suggestedPrompts": [
+    "Open my Copilot Money dashboard and walk me through transactions waiting for review",
+    "Sync my latest bank transactions from ChatGPT.app Finances + Robinhood MCP and refresh Notion",
+    "Analyze my November vs December spending pace and flag any unusual charges or subscriptions"
+  ]
+}

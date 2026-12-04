@@ -1,0 +1,23 @@
+{
+  "rules": [
+    { "id": "rule-oak-street-rent", "match_pattern": "oak street apartments", "rename_to": "Oak Street Apartments", "category_id": "housing", "tx_type": "regular", "mark_recurring": 1, "priority": 10 },
+    { "id": "rule-maple-elementary", "match_pattern": "maple elementary", "rename_to": "Maple Elementary", "category_id": "kids_education", "tx_type": "regular", "mark_recurring": 1, "priority": 10 },
+    { "id": "rule-metro-power", "match_pattern": "metro power co", "rename_to": "Metro Power Electric", "category_id": "bills_utilities", "tx_type": "regular", "mark_recurring": 1, "priority": 10 },
+    { "id": "rule-acme-payroll", "match_pattern": "direct deposit acme corp", "rename_to": "Acme Corp Payroll", "category_id": "other", "tx_type": "income", "mark_recurring": 1, "priority": 5 },
+    { "id": "rule-zelle-self", "match_pattern": "zelle payment to jane doe", "rename_to": "Zelle Self Transfer", "category_id": "other", "tx_type": "transfer", "mark_recurring": 0, "priority": 5 }
+  ],
+  "self_transfer_patterns": [
+    "zelle payment to jane doe"
+  ],
+  "recurring_merchants": [
+    { "match": "oak street apartments", "freq": "monthly", "dayOfMonth": 1 },
+    { "match": "maple elementary", "freq": "monthly", "dayOfMonth": 15 },
+    { "match": "school lunch box", "freq": "weekly" },
+    { "match": "metro power co", "freq": "monthly", "dayOfMonth": 28 }
+  ],
+  "extra_keywords": {
+    "kids_education": [
+      "maple youth gymnastics"
+    ]
+  }
+}

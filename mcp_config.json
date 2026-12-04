@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "copilot": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server/mcp.mjs"
+      ],
+      "env": {
+        "AGY_COPILOT_DB": "${PLUGIN_ROOT}/data/copilot.db",
+        "AGY_COPILOT_HTML": "${PLUGIN_ROOT}/dist/app.html"
+      }
+    }
+  }
+}
