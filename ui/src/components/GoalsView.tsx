@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Target, Edit3, Trash2, CheckCircle2, AlertTriangle, X, PiggyBank } from 'lucide-react';
 import type { Account, Goal } from '../types';
 import { fmtMoney } from '../format';
+import { useI18n } from '../i18n';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { useDialogA11y } from './useDialogA11y';
 
@@ -24,6 +25,7 @@ export const GoalsView: React.FC<Props> = ({
   onContribute,
   onDelete,
 }) => {
+  const { tr, isZh } = useI18n();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Goal | null>(null);
   const [contribGoalId, setContribGoalId] = useState<string | null>(null);
@@ -101,22 +103,22 @@ export const GoalsView: React.FC<Props> = ({
     e?.preventDefault();
     if (saving) return;
     if (!name.trim()) {
-      setFormErr('Please enter a goal name.');
+      setFormErr(tr('Please enter a goal name.', '请输入储蓄目标名称。'));
       return;
     }
     const parsedTarget = Number(targetAmount);
     if (targetAmount.trim() === '' || !Number.isFinite(parsedTarget) || parsedTarget <= 0) {
-      setFormErr('Target amount must be a valid number greater than $0.');
+      setFormErr(tr('Target amount must be a valid number greater than $0.', '目标金额必须大于 $0。'));
       return;
     }
     const parsedCurrent = currentAmount.trim() === '' ? 0 : Number(currentAmount);
     if (!Number.isFinite(parsedCurrent) || parsedCurrent < 0) {
-      setFormErr('Current saved amount must be a valid non-negative number.');
+      setFormErr(tr('Current saved amount must be a valid non-negative number.', '当前已存金额不能为负数。'));
       return;
     }
     const parsedMonthly = monthlyContrib.trim() === '' ? 0 : Number(monthlyContrib);
     if (!Number.isFinite(parsedMonthly) || parsedMonthly < 0) {
-      setFormErr('Planned monthly contribution must be a valid non-negative number.');
+      setFormErr(tr('Planned monthly contribution must be a valid non-negative number.', '计划月存金额不能为负数。'));
       return;
     }
     setFormErr(null);
@@ -139,7 +141,7 @@ export const GoalsView: React.FC<Props> = ({
       else await onCreate(payload);
       setModalOpen(false);
     } catch (err: any) {
-      setFormErr(String(err?.message || err || 'Failed to save goal.'));
+      setFormErr(String(err?.message || err || tr('Failed to save goal.', '保存目标失败。')));
     } finally {
       setSaving(false);
     }
@@ -149,7 +151,7 @@ export const GoalsView: React.FC<Props> = ({
     if (contribBusy) return;
     const amt = Number(contribVal);
     if (contribVal.trim() === '' || !Number.isFinite(amt) || amt <= 0) {
-      setContribErr('Enter a contribution amount greater than $0.');
+      setContribErr(tr('Enter a contribution amount greater than $0.', '请输入大于 $0 的存入金额。'));
       return;
     }
     setContribErr(null);
@@ -158,7 +160,7 @@ export const GoalsView: React.FC<Props> = ({
       await onContribute(goalId, amt);
       setContribGoalId(null);
     } catch (err: any) {
-      setContribErr(String(err?.message || err || 'Failed to log contribution.'));
+      setContribErr(String(err?.message || err || tr('Failed to log contribution.', '记录存入失败。')));
     } finally {
       setContribBusy(false);
     }
@@ -173,47 +175,47 @@ export const GoalsView: React.FC<Props> = ({
     <>
       <section className="kpi-strip">
         <div className="kpi-card">
-          <div className="kpi-label">Active Savings Goals</div>
+          <div className="kpi-label">{tr('Active Savings Goals', '进行中的储蓄目标')}</div>
           <div className="kpi-value tabular">{goals.length}</div>
-          <div className="kpi-sub">{completedCount} completed</div>
+          <div className="kpi-sub">{isZh ? `已完成 ${completedCount} 项` : `${completedCount} completed`}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Total Saved Toward Goals</div>
+          <div className="kpi-label">{tr('Total Saved Toward Goals', '目标累计已存')}</div>
           <div className="kpi-value tabular text-emerald">{fmtMoney(totalSaved, true)}</div>
-          <div className="kpi-sub">of {fmtMoney(totalTarget, true)} combined target</div>
+          <div className="kpi-sub">{isZh ? `总目标 ${fmtMoney(totalTarget, true)}` : `of ${fmtMoney(totalTarget, true)} combined target`}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Overall Completion</div>
+          <div className="kpi-label">{tr('Overall Completion', '总体完成度')}</div>
           <div className="kpi-value tabular text-sky">{totalTarget > 0 ? `${Math.round((totalSaved / totalTarget) * 100)}%` : '—'}</div>
-          <div className="kpi-sub">Weighted across all goals</div>
+          <div className="kpi-sub">{tr('Weighted across all goals', '全部目标加权进度')}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Required Monthly Savings</div>
+          <div className="kpi-label">{tr('Required Monthly Savings', '每月需存入')}</div>
           <div className="kpi-value tabular">{fmtMoney(totalMonthlyNeeded)}</div>
-          <div className="kpi-sub">To hit all target dates on time</div>
+          <div className="kpi-sub">{tr('To hit all target dates on time', '按期达成所有目标所需')}</div>
         </div>
       </section>
 
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title"><Target size={16} /> Savings Goals</h2>
-            <div className="card-subtitle">Bind any savings/brokerage account for live balance tracking, or log manual contributions</div>
+            <h2 className="card-title"><Target size={16} /> {tr('Savings Goals', '储蓄目标')}</h2>
+            <div className="card-subtitle">{tr('Bind any savings/brokerage account for live balance tracking, or log manual contributions', '绑定储蓄/券商账户自动同步余额，或手动记录每笔存入')}</div>
           </div>
           <button type="button" className="btn btn-primary btn-sm" onClick={openNew}>
-            <Plus size={13} /> New Goal
+            <Plus size={13} /> {tr('New Goal', '新建目标')}
           </button>
         </div>
 
         {goals.length === 0 ? (
           <div style={{ padding: '36px 16px', textAlign: 'center', color: 'var(--text-secondary)' }}>
             <PiggyBank size={34} style={{ opacity: 0.5, marginBottom: 10 }} />
-            <div style={{ fontSize: 15, fontWeight: 650, marginBottom: 4 }}>No savings goals yet</div>
+            <div style={{ fontSize: 15, fontWeight: 650, marginBottom: 4 }}>{tr('No savings goals yet', '还没有储蓄目标')}</div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 14 }}>
-              Create goals for Emergency Fund, House Down Payment, Kids 529, or Vacation and link them to your savings accounts.
+              {tr('Create goals for Emergency Fund, House Down Payment, Kids 529, or Vacation and link them to your savings accounts.', '创建应急基金、购房首付、子女教育金或旅行基金，并关联您的储蓄账户。')}
             </div>
             <button type="button" className="btn btn-primary" onClick={openNew}>
-              <Plus size={14} /> Create Your First Goal
+              <Plus size={14} /> {tr('Create Your First Goal', '创建第一个目标')}
             </button>
           </div>
         ) : (
@@ -241,19 +243,19 @@ export const GoalsView: React.FC<Props> = ({
                       </div>
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {g.linked_account_name
-                          ? `Linked: ${g.linked_account_name}`
-                          : 'Manual tracking'}
-                        {g.target_date ? ` · Due ${g.target_date}` : ''}
+                          ? `${tr('Linked', '已关联')}: ${g.linked_account_name}`
+                          : tr('Manual tracking', '手动记账')}
+                        {g.target_date ? ` · ${tr('Due', '截止')} ${g.target_date}` : ''}
                       </div>
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 4, flexShrink: 0, alignItems: 'center' }}>
-                    <button type="button" className="icon-btn" aria-label={`Edit ${g.name}`} onClick={() => openEdit(g)}>
+                    <button type="button" className="icon-btn" aria-label={isZh ? `编辑 ${g.name}` : `Edit ${g.name}`} onClick={() => openEdit(g)}>
                       <Edit3 size={13} />
                     </button>
                     <InlineConfirmButton
-                      ariaLabel={`Delete ${g.name}`}
-                      confirmLabel="Confirm?"
+                      ariaLabel={isZh ? `删除 ${g.name}` : `Delete ${g.name}`}
+                      confirmLabel={tr('Confirm?', '确认删除？')}
                       icon={<Trash2 size={13} />}
                       onConfirm={() => onDelete(g.id)}
                     />
@@ -275,15 +277,17 @@ export const GoalsView: React.FC<Props> = ({
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, fontSize: 12 }}>
                   {g.is_completed ? (
-                    <span className="badge badge-emerald"><CheckCircle2 size={11} /> Goal Reached!</span>
+                    <span className="badge badge-emerald"><CheckCircle2 size={11} /> {tr('Goal Reached!', '目标已达成！')}</span>
                   ) : (
                     <>
                       <span className={`badge tabular ${g.on_track ? 'badge-emerald' : 'badge-amber'}`}>
                         {g.on_track ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
-                        Need {fmtMoney(g.required_monthly)}/mo
+                        {isZh ? `每月需存 ${fmtMoney(g.required_monthly)}` : `Need ${fmtMoney(g.required_monthly)}/mo`}
                       </span>
                       <span style={{ color: 'var(--text-muted)' }}>
-                        {fmtMoney(g.remaining)} left{g.months_left !== null ? ` · ${g.months_left} mo left` : ''}
+                        {isZh
+                          ? `还差 ${fmtMoney(g.remaining)}${g.months_left !== null ? ` · 剩 ${g.months_left} 个月` : ''}`
+                          : `${fmtMoney(g.remaining)} left${g.months_left !== null ? ` · ${g.months_left} mo left` : ''}`}
                       </span>
                     </>
                   )}
@@ -298,7 +302,7 @@ export const GoalsView: React.FC<Props> = ({
                           type="number"
                           step="0.01"
                           min="0.01"
-                          aria-label={`Contribution amount for ${g.name}`}
+                          aria-label={isZh ? `${g.name} 存入金额` : `Contribution amount for ${g.name}`}
                           value={contribVal}
                           disabled={contribBusy}
                           onChange={e => {
@@ -320,7 +324,7 @@ export const GoalsView: React.FC<Props> = ({
                           disabled={contribBusy}
                           onClick={() => submitContribution(g.id)}
                         >
-                          {contribBusy ? 'Adding…' : 'Add'}
+                          {contribBusy ? tr('Adding…', '存入中…') : tr('Add', '存入')}
                         </button>
                         <button
                           type="button"
@@ -328,7 +332,7 @@ export const GoalsView: React.FC<Props> = ({
                           disabled={contribBusy}
                           onClick={() => { setContribGoalId(null); setContribErr(null); }}
                         >
-                          Cancel
+                          {tr('Cancel', '取消')}
                         </button>
                       </div>
                       {contribErr && (
@@ -348,7 +352,7 @@ export const GoalsView: React.FC<Props> = ({
                         setContribErr(null);
                       }}
                     >
-                      <Plus size={12} /> Log Contribution
+                      <Plus size={12} /> {tr('Log Contribution', '记录存入')}
                     </button>
                   )
                 )}
@@ -369,24 +373,24 @@ export const GoalsView: React.FC<Props> = ({
             onKeyDown={e => { if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName === 'INPUT') { e.preventDefault(); submit(); } }}
             role="dialog"
             aria-modal="true"
-            aria-label="Savings Goal Editor"
+            aria-label={tr('Savings Goal Editor', '储蓄目标编辑器')}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>{editing ? `Edit Goal · ${editing.name}` : 'New Savings Goal'}</h3>
-              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="Close"><X size={16} /></button>
+              <h3 style={{ margin: 0, fontSize: 16 }}>{editing ? `${tr('Edit Goal', '编辑目标')} · ${editing.name}` : tr('New Savings Goal', '新建储蓄目标')}</h3>
+              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label={tr('Close', '关闭')}><X size={16} /></button>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '76px 1fr', gap: 10 }}>
               <div className="field">
-                <label htmlFor="g-emoji">Emoji</label>
+                <label htmlFor="g-emoji">{tr('Emoji', '图标')}</label>
                 <input id="g-emoji" className="input" style={{ textAlign: 'center', fontSize: 18 }} value={emoji} onChange={e => setEmoji(e.target.value)} />
               </div>
               <div className="field">
-                <label htmlFor="g-name">Goal Name</label>
+                <label htmlFor="g-name">{tr('Goal Name', '目标名称')}</label>
                 <input
                   id="g-name"
                   className="input"
-                  placeholder="e.g. Emergency Fund, House Down Payment"
+                  placeholder={tr('e.g. Emergency Fund, House Down Payment', '如：应急基金、购房首付')}
                   value={name}
                   onChange={e => { setName(e.target.value); setFormErr(null); }}
                   required
@@ -396,7 +400,7 @@ export const GoalsView: React.FC<Props> = ({
 
             <div className="form-grid-2">
               <div className="field">
-                <label htmlFor="g-target">Target Amount ($)</label>
+                <label htmlFor="g-target">{tr('Target Amount ($)', '目标金额 ($)')}</label>
                 <input
                   id="g-target"
                   className="input tabular"
@@ -409,15 +413,15 @@ export const GoalsView: React.FC<Props> = ({
                 />
               </div>
               <div className="field">
-                <label htmlFor="g-date">Target Date</label>
+                <label htmlFor="g-date">{tr('Target Date', '目标日期')}</label>
                 <input id="g-date" className="input" type="date" value={targetDate} onChange={e => setTargetDate(e.target.value)} />
               </div>
             </div>
 
             <div className="field">
-              <label htmlFor="g-acct">Bind Savings / Brokerage Account (Optional)</label>
+              <label htmlFor="g-acct">{tr('Bind Savings / Brokerage Account (Optional)', '绑定储蓄/券商账户（可选）')}</label>
               <select id="g-acct" className="select" value={accountId} onChange={e => setAccountId(e.target.value)}>
-                <option value="">None (track manually)</option>
+                <option value="">{tr('None (track manually)', '不绑定（手动跟踪）')}</option>
                 {savingsAccounts.map(a => (
                   <option key={a.id} value={a.id}>{a.institution} · {a.name} ({fmtMoney(a.balance)})</option>
                 ))}
@@ -427,14 +431,14 @@ export const GoalsView: React.FC<Props> = ({
             {accountId ? (
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
                 <input type="checkbox" checked={useAccountBal} onChange={e => setUseAccountBal(e.target.checked)} />
-                Auto-sync progress directly from linked account balance
+                {tr('Auto-sync progress directly from linked account balance', '直接根据关联账户余额自动同步进度')}
               </label>
             ) : null}
 
             <div className="form-grid-2">
               {(!accountId || !useAccountBal) && (
                 <div className="field">
-                  <label htmlFor="g-curr">Current Saved ($)</label>
+                  <label htmlFor="g-curr">{tr('Current Saved ($)', '当前已存 ($)')}</label>
                   <input
                     id="g-curr"
                     className="input tabular"
@@ -447,7 +451,7 @@ export const GoalsView: React.FC<Props> = ({
                 </div>
               )}
               <div className="field">
-                <label htmlFor="g-mcontrib">Planned Monthly Contribution ($)</label>
+                <label htmlFor="g-mcontrib">{tr('Planned Monthly Contribution ($)', '计划每月存入 ($)')}</label>
                 <input
                   id="g-mcontrib"
                   className="input tabular"
@@ -461,13 +465,13 @@ export const GoalsView: React.FC<Props> = ({
             </div>
 
             <div className="field">
-              <label>Accent Color</label>
+              <label>{tr('Accent Color', '主题色')}</label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {GOAL_COLORS.map(c => (
                   <button
                     key={c}
                     type="button"
-                    aria-label={`Goal color ${c}`}
+                    aria-label={isZh ? `目标颜色 ${c}` : `Goal color ${c}`}
                     aria-pressed={color === c}
                     onClick={() => setColor(c)}
                     style={{
@@ -485,8 +489,8 @@ export const GoalsView: React.FC<Props> = ({
             </div>
 
             <div className="field">
-              <label htmlFor="g-notes">Notes</label>
-              <input id="g-notes" className="input" placeholder="Optional details..." value={notes} onChange={e => setNotes(e.target.value)} />
+              <label htmlFor="g-notes">{tr('Notes', '备注')}</label>
+              <input id="g-notes" className="input" placeholder={tr('Optional details...', '可选备注...')} value={notes} onChange={e => setNotes(e.target.value)} />
             </div>
 
             {formErr && (
@@ -496,9 +500,9 @@ export const GoalsView: React.FC<Props> = ({
             )}
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="btn" onClick={() => setModalOpen(false)}>Cancel</button>
+              <button type="button" className="btn" onClick={() => setModalOpen(false)}>{tr('Cancel', '取消')}</button>
               <button type="button" className="btn btn-primary" disabled={saving} onClick={submit}>
-                {editing ? 'Save Goal' : 'Create Goal'}
+                {editing ? tr('Save Goal', '保存目标') : tr('Create Goal', '创建目标')}
               </button>
             </div>
           </div>

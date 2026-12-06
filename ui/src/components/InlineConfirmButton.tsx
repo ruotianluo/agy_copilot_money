@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
 
 interface InlineConfirmButtonProps {
   label?: string;
@@ -17,14 +18,17 @@ export const InlineConfirmButton: React.FC<InlineConfirmButtonProps> = ({
   label,
   ariaLabel,
   title,
-  confirmLabel = 'Confirm?',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   icon,
   className,
   wrapStyle,
   disabled = false,
   onConfirm,
 }) => {
+  const { tr } = useI18n();
+  const effectiveConfirmLabel = confirmLabel ?? tr('Confirm?', '确认？');
+  const effectiveCancelLabel = cancelLabel ?? tr('Cancel', '取消');
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
@@ -101,9 +105,9 @@ export const InlineConfirmButton: React.FC<InlineConfirmButtonProps> = ({
           className="btn btn-danger btn-sm"
           disabled={busy || disabled}
           onClick={handleConfirm}
-          aria-label={`Confirm ${ariaLabel}`}
+          aria-label={tr(`Confirm ${ariaLabel}`, `确认${ariaLabel}`)}
         >
-          {busy ? '…' : confirmLabel}
+          {busy ? '…' : effectiveConfirmLabel}
         </button>
         <button
           ref={cancelRef}
@@ -116,7 +120,7 @@ export const InlineConfirmButton: React.FC<InlineConfirmButtonProps> = ({
             setArmed(false);
           }}
         >
-          {cancelLabel}
+          {effectiveCancelLabel}
         </button>
       </span>
     );

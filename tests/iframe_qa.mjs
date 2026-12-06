@@ -851,6 +851,101 @@ if (recRowPos) {
   await sleep(300);
   await shot('verified_04_investments_1280');
 
+  // 13. Bilingual EN <-> 中文 toggle inside strict CSP sandbox="allow-scripts" iframe (zero localStorage SecurityError, all 8 tabs + narrow 380px geometry)
+  await clickTab('Dashboard');
+  await sleep(220);
+  const langTogglePos = await evalFrame(`(() => {
+    const btn = [...document.querySelectorAll('.lang-btn')].find(el => el.offsetParent !== null);
+    if (!btn) return null;
+    const r = btn.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: btn.textContent.trim(), lang: btn.getAttribute('data-lang') };
+  })()`);
+  let zhCheck = { toggled: false, tabs: {}, narrowOk: false, revertedToEn: false };
+  if (langTogglePos) {
+    await mouseClick(langTogglePos.x, langTogglePos.y);
+    await sleep(300);
+    const zhMeta = await evalFrame(`({
+      htmlLang: document.documentElement.lang,
+      dataLang: document.documentElement.getAttribute('data-lang'),
+      title: document.querySelector('.page-title')?.textContent?.trim(),
+      btnText: [...document.querySelectorAll('.lang-btn')].find(el => el.offsetParent !== null)?.textContent?.trim(),
+      hasOverflow: document.documentElement.scrollWidth > window.innerWidth + 2,
+    })`);
+    await shot('verified_05_dashboard_zh_1280');
+
+    const expectedZhTabs = [
+      ['总览', '财务总览'],
+      ['现金流', '现金流与储蓄率'],
+      ['交易明细', '交易明细'],
+      ['分类预算', '分类、预算与规则'],
+      ['周期账单', '周期账单与日历'],
+      ['投资组合', '投资组合全景'],
+      ['储蓄目标', '储蓄目标'],
+      ['账户净值', '账户与净资产'],
+    ];
+    for (const [navLabel, expectedTitle] of expectedZhTabs) {
+      await clickTab(navLabel);
+      await sleep(220);
+      const tInfo = await evalFrame(`({
+        title: document.querySelector('.page-title')?.textContent?.trim(),
+        scrollW: document.documentElement.scrollWidth,
+        innerW: window.innerWidth,
+      })`);
+      zhCheck.tabs[navLabel] = { ok: tInfo.title === expectedTitle && tInfo.scrollW <= tInfo.innerW + 2, ...tInfo };
+    }
+
+    // Verify narrow 380px Side Pane in Chinese mode (zero horizontal overflow & lang toggle unclipped)
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 380, height: 800, deviceScaleFactor: 2, mobile: false });
+    await sleep(260);
+    await clickTab('总览');
+    await sleep(240);
+    const narrowZh = await evalFrame(`(() => {
+      const innerW = window.innerWidth;
+      const scrollW = document.documentElement.scrollWidth;
+      const btn = [...document.querySelectorAll('.topbar-actions .lang-btn')].find(el => el.offsetParent !== null);
+      const br = btn ? btn.getBoundingClientRect() : null;
+      return {
+        scrollW,
+        innerW,
+        btnVisible: Boolean(br && br.width > 0 && br.right <= innerW + 2),
+        title: document.querySelector('.page-title')?.textContent?.trim(),
+      };
+    })()`);
+    await shot('verified_06_dashboard_zh_380');
+
+    // Toggle back to English cleanly
+    const backPos = await evalFrame(`(() => {
+      const btn = [...document.querySelectorAll('.topbar-actions .lang-btn')].find(el => el.offsetParent !== null);
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    if (backPos) {
+      await mouseClick(backPos.x, backPos.y);
+      await sleep(240);
+    }
+    const afterBack = await evalFrame(`({
+      htmlLang: document.documentElement.lang,
+      title: document.querySelector('.page-title')?.textContent?.trim(),
+    })`);
+
+    const allTabsOk = Object.values(zhCheck.tabs).every(v => v.ok);
+    zhCheck = {
+      toggled: zhMeta.htmlLang === 'zh-CN' && zhMeta.dataLang === 'zh' && zhMeta.btnText === 'EN' && !zhMeta.hasOverflow,
+      zhMeta,
+      allTabsOk,
+      narrowZh,
+      narrowOk: narrowZh.scrollW <= narrowZh.innerW + 2 && narrowZh.btnVisible && narrowZh.title === '财务总览',
+      afterBack,
+      revertedToEn: afterBack.htmlLang === 'en' && afterBack.title === 'Dashboard',
+    };
+  }
+  check(
+    'Bilingual EN <-> 中文 toggle works inside strict CSP sandbox across all 8 tabs & 380px side pane',
+    Boolean(zhCheck.toggled && zhCheck.allTabsOk && zhCheck.narrowOk && zhCheck.revertedToEn),
+    JSON.stringify(zhCheck)
+  );
+
   const failed = checks.filter(c => !c.ok);
   console.log(`\n=== SANDBOXED CSP IFRAME QA SUMMARY ===`);
   console.log(`Total: ${checks.length} | Passed: ${checks.length - failed.length} | Failed: ${failed.length}`);

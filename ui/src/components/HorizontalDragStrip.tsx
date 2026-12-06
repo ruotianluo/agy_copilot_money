@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 export interface HorizontalDragStripProps {
   as?: 'div' | 'nav';
@@ -23,6 +24,7 @@ export const HorizontalDragStrip: React.FC<HorizontalDragStripProps> = ({
   ignoreInteractive = false,
   children,
 }) => {
+  const { tr } = useI18n();
   const scrollRef = useRef<HTMLElement>(null);
   const wasDraggedRef = useRef(false);
   const resetDragTimerRef = useRef<number | null>(null);
@@ -258,7 +260,7 @@ export const HorizontalDragStrip: React.FC<HorizontalDragStripProps> = ({
           <button
             type="button"
             className="drag-strip-arrow"
-            aria-label="Scroll left"
+            aria-label={tr('Scroll left', '向左滚动')}
             onPointerDown={e => e.stopPropagation()}
             onClick={() => scrollByStep(-1)}
           >
@@ -283,7 +285,7 @@ export const HorizontalDragStrip: React.FC<HorizontalDragStripProps> = ({
           <button
             type="button"
             className="drag-strip-arrow"
-            aria-label="Scroll right"
+            aria-label={tr('Scroll right', '向右滚动')}
             onPointerDown={e => e.stopPropagation()}
             onClick={() => scrollByStep(1)}
           >

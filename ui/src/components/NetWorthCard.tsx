@@ -2,6 +2,7 @@ import React from 'react';
 import { ShieldCheck, TrendingUp, TrendingDown } from 'lucide-react';
 import type { DashboardSummary, NetWorthHistoryPoint, NetWorthSnapshot } from '../types';
 import { fmtLiability, fmtMoney } from '../format';
+import { useI18n } from '../i18n';
 
 interface Props {
   summary: DashboardSummary;
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export const NetWorthCard: React.FC<Props> = ({ summary, snapshots, monthlyHistory = [], onOpenAccounts }) => {
+  const { tr, isZh } = useI18n();
   const useMonthly = monthlyHistory.length >= 2 && snapshots.length <= 2;
   const ptsSource = useMonthly
     ? monthlyHistory.map(m => ({ date: m.month, val: m.net_worth }))
@@ -24,10 +26,10 @@ export const NetWorthCard: React.FC<Props> = ({ summary, snapshots, monthlyHisto
   const hasBaselinePct = first !== 0;
   const deltaPct = hasBaselinePct ? (delta / Math.abs(first)) * 100 : 0;
   const rangeLabel = useMonthly
-    ? `${ptsSource.length}m`
+    ? (isZh ? `近${ptsSource.length}个月` : `${ptsSource.length}m`)
     : snapshots.length > 1
-      ? `${snapshots.length - 1}d`
-      : 'now';
+      ? (isZh ? `近${snapshots.length - 1}天` : `${snapshots.length - 1}d`)
+      : tr('now', '当前');
 
   const W = 280;
   const H = 64;
@@ -57,9 +59,9 @@ export const NetWorthCard: React.FC<Props> = ({ summary, snapshots, monthlyHisto
     <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}>
       <div>
         <div className="card-header" style={{ marginBottom: 8 }}>
-          <h2 className="card-title">Net Worth</h2>
+          <h2 className="card-title">{tr('Net Worth', '净资产')}</h2>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenAccounts}>
-            {summary.account_count} Accounts →
+            {isZh ? `${summary.account_count} 个账户 →` : `${summary.account_count} Accounts →`}
           </button>
         </div>
 
@@ -84,7 +86,7 @@ export const NetWorthCard: React.FC<Props> = ({ summary, snapshots, monthlyHisto
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label="Net worth trend sparkline"
+        aria-label={tr('Net worth trend sparkline', '净资产趋势折线图')}
         style={{ width: '100%', height: 64, display: 'block', cursor: 'pointer' }}
         onClick={onOpenAccounts}
       >
@@ -109,27 +111,27 @@ export const NetWorthCard: React.FC<Props> = ({ summary, snapshots, monthlyHisto
 
         <div style={{ display: 'grid', gridTemplateColumns: summary.manual_assets_total > 0 ? 'repeat(4, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
           <div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Investments</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tr('Investments', '投资')}</div>
             <div className="tabular text-sky" style={{ fontSize: 13.5, fontWeight: 700 }}>
               {fmtMoney(summary.investments_total, true)}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Cash</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tr('Cash', '现金')}</div>
             <div className="tabular text-emerald" style={{ fontSize: 13.5, fontWeight: 700 }}>
               {fmtMoney(summary.cash_total, true)}
             </div>
           </div>
           {summary.manual_assets_total > 0 && (
             <div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Assets</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tr('Assets', '其他资产')}</div>
               <div className="tabular text-amber" style={{ fontSize: 13.5, fontWeight: 700 }}>
                 {fmtMoney(summary.manual_assets_total, true)}
               </div>
             </div>
           )}
           <div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Debt ({summary.credit_utilization_pct}%)</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tr('Debt', '负债')} ({summary.credit_utilization_pct}%)</div>
             <div className={`tabular ${debtColorClass}`} style={{ fontSize: 13.5, fontWeight: 700 }}>
               {fmtLiability(totalDebt, true)}
             </div>

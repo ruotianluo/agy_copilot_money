@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import type { PacePoint } from '../types';
-import { fmtAxisMoney, fmtMoney, fmtMonthLabel } from '../format';
+import { fmtAxisMoney, fmtMoney } from '../format';
+import { useI18n } from '../i18n';
 
 interface Props {
   series: PacePoint[];
@@ -26,6 +27,7 @@ export const SpendingPaceChart: React.FC<Props> = ({
   canAskAgent,
   onAskAgent,
 }) => {
+  const { tr, isZh, fmtMonth } = useI18n();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const W = 560;
@@ -89,26 +91,40 @@ export const SpendingPaceChart: React.FC<Props> = ({
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Spending Pace · {fmtMonthLabel(paceMonth)}</h2>
+          <h2 className="card-title">{tr('Spending Pace', '消费进度')} · {fmtMonth(paceMonth)}</h2>
           <div className="card-subtitle">
             {paceLeft >= 0 ? (
-              <>
-                <span className="text-emerald tabular" style={{ fontWeight: 700 }}>{fmtMoney(paceLeft)}</span> left of {fmtMoney(totalBudget)} budget
-              </>
+              isZh ? (
+                <>
+                  {fmtMoney(totalBudget)} 预算还剩 <span className="text-emerald tabular" style={{ fontWeight: 700 }}>{fmtMoney(paceLeft)}</span>
+                </>
+              ) : (
+                <>
+                  <span className="text-emerald tabular" style={{ fontWeight: 700 }}>{fmtMoney(paceLeft)}</span> left of {fmtMoney(totalBudget)} budget
+                </>
+              )
             ) : (
-              <>
-                <span className="text-rose tabular" style={{ fontWeight: 700 }}>{fmtMoney(Math.abs(paceLeft))} over</span> {fmtMoney(totalBudget)} budget
-              </>
+              isZh ? (
+                <>
+                  超出 {fmtMoney(totalBudget)} 预算 <span className="text-rose tabular" style={{ fontWeight: 700 }}>{fmtMoney(Math.abs(paceLeft))}</span>
+                </>
+              ) : (
+                <>
+                  <span className="text-rose tabular" style={{ fontWeight: 700 }}>{fmtMoney(Math.abs(paceLeft))} over</span> {fmtMoney(totalBudget)} budget
+                </>
+              )
             )}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className={`badge ${isOverPace ? 'badge-rose' : 'badge-emerald'} tabular`}>
-            {isOverPace ? `+${fmtMoney(effectivePaceDelta)} vs pace` : `${fmtMoney(Math.abs(effectivePaceDelta))} under pace`}
+            {isOverPace
+              ? (isZh ? `超前进度 +${fmtMoney(effectivePaceDelta)}` : `+${fmtMoney(effectivePaceDelta)} vs pace`)
+              : (isZh ? `低于进度 ${fmtMoney(Math.abs(effectivePaceDelta))}` : `${fmtMoney(Math.abs(effectivePaceDelta))} under pace`)}
           </span>
           {canAskAgent && (
-            <button type="button" className="btn btn-sm" onClick={onAskAgent} title="Analyze spending pace in AGY">
-              <Sparkles size={13} /> Ask AGY
+            <button type="button" className="btn btn-sm" onClick={onAskAgent} title={tr('Analyze spending pace in AGY', '在 AGY 中分析本月消费节奏')}>
+              <Sparkles size={13} /> {tr('Ask AGY', '问 AGY')}
             </button>
           )}
         </div>
@@ -120,18 +136,20 @@ export const SpendingPaceChart: React.FC<Props> = ({
           {isFutureHover && activePoint ? (
             <>
               <span>{fmtMoney(activePoint.ideal)}</span>
-              <span className="badge badge-slate" style={{ fontSize: 10.5, letterSpacing: 0 }}>Ideal · Day {activePoint.day}</span>
+              <span className="badge badge-slate" style={{ fontSize: 10.5, letterSpacing: 0 }}>
+                {isZh ? `理想进度 · 第${activePoint.day}天` : `Ideal · Day ${activePoint.day}`}
+              </span>
               <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)', letterSpacing: 0 }}>
-                Projected {fmtMoney(projectedForDay ?? 0)} · MTD {fmtMoney(paceActual)}
-                {activePoint.prevMonth > 0 ? ` · ${fmtMonthLabel(prevMonth)} ${fmtMoney(activePoint.prevMonth)}` : ''}
+                {tr('Projected', '预计')} {fmtMoney(projectedForDay ?? 0)} · {tr('MTD', '本月已花')} {fmtMoney(paceActual)}
+                {activePoint.prevMonth > 0 ? ` · ${fmtMonth(prevMonth)} ${fmtMoney(activePoint.prevMonth)}` : ''}
               </span>
             </>
           ) : (
             <>
               <span>{fmtMoney(activePoint?.actual ?? paceActual)}</span>
               <span style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-muted)', letterSpacing: 0 }}>
-                Day {activePoint?.day ?? 1} · Ideal {fmtMoney(activePoint?.ideal ?? 0)}
-                {activePoint && activePoint.prevMonth > 0 ? ` · ${fmtMonthLabel(prevMonth)} ${fmtMoney(activePoint.prevMonth)}` : ''}
+                {isZh ? `第${activePoint?.day ?? 1}天` : `Day ${activePoint?.day ?? 1}`} · {tr('Ideal', '理想')} {fmtMoney(activePoint?.ideal ?? 0)}
+                {activePoint && activePoint.prevMonth > 0 ? ` · ${fmtMonth(prevMonth)} ${fmtMoney(activePoint.prevMonth)}` : ''}
               </span>
             </>
           )}
@@ -139,15 +157,15 @@ export const SpendingPaceChart: React.FC<Props> = ({
         <div style={{ display: 'flex', gap: 12, fontSize: 11.5, color: 'var(--text-muted)', flexWrap: 'wrap' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <span style={{ width: 10, height: 3, borderRadius: 2, background: strokeColor, display: 'inline-block' }} />
-            Actual
+            {tr('Actual', '实际消费')}
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <span style={{ width: 10, height: 2, borderTop: '2px dashed var(--text-muted)', display: 'inline-block' }} />
-            Budget Pace
+            {tr('Budget Pace', '预算进度线')}
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <span style={{ width: 10, height: 2, background: 'rgba(129, 140, 248, 0.55)', display: 'inline-block' }} />
-            {fmtMonthLabel(prevMonth)}
+            {fmtMonth(prevMonth)}
           </span>
         </div>
       </div>
@@ -233,7 +251,7 @@ export const SpendingPaceChart: React.FC<Props> = ({
           const anchor = dayTicks.length === 1 ? 'middle' : day === 1 ? 'start' : day === series.length ? 'end' : 'middle';
           return (
             <text key={day} x={xOf(i)} y={H - 5} textAnchor={anchor} fontSize="10.5" fill="var(--text-muted)">
-              Day {day}
+              {isZh ? `${day}日` : `Day ${day}`}
             </text>
           );
         })}

@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import App from './App';
+import { I18nProvider } from './i18n';
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -52,7 +53,9 @@ class ErrorBoundary extends React.Component<
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <App />
+      <I18nProvider>
+        <App />
+      </I18nProvider>
     </ErrorBoundary>
   </React.StrictMode>
 );

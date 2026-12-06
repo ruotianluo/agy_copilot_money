@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2, TrendingUp, TrendingDown, X, Edit3 } from 'lucide-react';
 import type { Account, Holding, InvestmentsPanorama } from '../types';
-import { fmtMoney, fmtMonthShort, fmtPct } from '../format';
+import { fmtMoney, fmtPct } from '../format';
+import { useI18n } from '../i18n';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { useDialogA11y } from './useDialogA11y';
 import { HorizontalDragStrip } from './HorizontalDragStrip';
@@ -47,6 +48,7 @@ export const InvestmentsView: React.FC<Props> = ({
   onDeleteHolding,
   onUpdateAccountClass,
 }) => {
+  const { tr, isZh, assetClassLabel, fmtMonthCompact } = useI18n();
   const [perfRange, setPerfRange] = useState<'3m' | '6m' | 'ytd' | 'all'>('all');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [selectedSlice, setSelectedSlice] = useState<string | null>(null);
@@ -164,22 +166,22 @@ export const InvestmentsView: React.FC<Props> = ({
 
   const methodologyBadge = useMemo(() => {
     const parts: string[] = [];
-    if (investments.benchmark_source === 'real_spy') parts.push('Real SPY');
+    if (investments.benchmark_source === 'real_spy') parts.push(tr('Real SPY', '真实 SPY 基准'));
     if (investments.data_source === 'real_snapshots') {
-      parts.push('Real Snapshots');
+      parts.push(tr('Real Snapshots', '真实历史快照'));
     } else if (investments.data_source === 'holdings_backtest') {
       parts.push(
         investments.covered_value
-          ? `Tracked Holdings Backtest (${fmtMoney(investments.covered_value, true)})`
-          : 'Tracked Holdings Backtest'
+          ? (isZh ? `持仓历史回测 (${fmtMoney(investments.covered_value, true)})` : `Tracked Holdings Backtest (${fmtMoney(investments.covered_value, true)})`)
+          : tr('Tracked Holdings Backtest', '持仓历史回测')
       );
     } else if (investments.data_source === 'insufficient_history') {
-      parts.push('Insufficient History');
+      parts.push(tr('Insufficient History', '历史数据不足'));
     } else if (series.some(p => p.estimated)) {
-      parts.push('Estimated History');
+      parts.push(tr('Estimated History', '推算历史数据'));
     }
     return parts.join(' · ');
-  }, [investments.benchmark_source, investments.data_source, investments.covered_value, series]);
+  }, [investments.benchmark_source, investments.data_source, investments.covered_value, series, isZh]);
 
   const W = 540;
   const H = 205;
@@ -256,22 +258,22 @@ export const InvestmentsView: React.FC<Props> = ({
     e?.preventDefault();
     if (saving) return;
     if (!symbol.trim()) {
-      setFormErr('Please enter a ticker symbol (e.g. VTI, AAPL).');
+      setFormErr(tr('Please enter a ticker symbol (e.g. VTI, AAPL).', '请输入股票/ETF 代码（例如 VTI、AAPL）。'));
       return;
     }
     const parsedQty = Number(quantity);
     if (quantity.trim() === '' || !Number.isFinite(parsedQty) || parsedQty <= 0) {
-      setFormErr('Quantity must be a valid number greater than 0.');
+      setFormErr(tr('Quantity must be a valid number greater than 0.', '持仓数量必须大于 0。'));
       return;
     }
     if (avgCost.trim() === '' && lastPrice.trim() === '') {
-      setFormErr('Please enter a valid non-negative price (Last Price or Avg Cost).');
+      setFormErr(tr('Please enter a valid non-negative price (Last Price or Avg Cost).', '请输入有效的非负价格（最新价或平均成本）。'));
       return;
     }
     const parsedAvg = avgCost.trim() !== '' ? Number(avgCost) : Number(lastPrice);
     const parsedPx = lastPrice.trim() !== '' ? Number(lastPrice) : Number(avgCost);
     if (!Number.isFinite(parsedAvg) || parsedAvg < 0 || !Number.isFinite(parsedPx) || parsedPx < 0) {
-      setFormErr('Average cost and last price must be valid non-negative numbers.');
+      setFormErr(tr('Average cost and last price must be valid non-negative numbers.', '平均成本与最新价必须为非负数字。'));
       return;
     }
 
@@ -297,7 +299,7 @@ export const InvestmentsView: React.FC<Props> = ({
       setSymbol(''); setName(''); setAccountId(''); setAccountMask(''); setBrokerage('');
       setQuantity(''); setAvgCost(''); setLastPrice('');
     } catch (err: any) {
-      setFormErr(String(err?.message || err || 'Failed to save holding.'));
+      setFormErr(String(err?.message || err || tr('Failed to save holding.', '保存持仓失败。')));
     } finally {
       setSaving(false);
     }
@@ -307,23 +309,27 @@ export const InvestmentsView: React.FC<Props> = ({
     <>
       <section className="kpi-strip">
         <div className="kpi-card">
-          <div className="kpi-label">Total Portfolio Value</div>
+          <div className="kpi-label">{tr('Total Portfolio Value', '投资组合总市值')}</div>
           <div className="kpi-value tabular text-sky">{fmtMoney(investments.total_value, true)}</div>
-          <div className="kpi-sub tabular">{fmtMoney(investments.total_value)} across {invAccounts.length} accounts</div>
+          <div className="kpi-sub tabular">{isZh ? `${fmtMoney(investments.total_value)} · 共 ${invAccounts.length} 个账户` : `${fmtMoney(investments.total_value)} across ${invAccounts.length} accounts`}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Tracked Holdings P&amp;L</div>
+          <div className="kpi-label">{tr('Tracked Holdings P&L', '已跟踪持仓浮动盈亏')}</div>
           <div className={`kpi-value tabular ${investments.holdings_unrealized_pnl >= 0 ? 'text-emerald' : 'text-rose'}`}>
             {investments.holdings_unrealized_pnl >= 0 ? '+' : ''}{fmtMoney(investments.holdings_unrealized_pnl, true)}
           </div>
           <div className="kpi-sub tabular">
-            {fmtPct(investments.holdings_unrealized_pnl_pct, true)} on {fmtMoney(investments.holdings_market_value, true)} itemized
+            {isZh
+              ? `${fmtPct(investments.holdings_unrealized_pnl_pct, true)}（明细市值 ${fmtMoney(investments.holdings_market_value, true)}）`
+              : `${fmtPct(investments.holdings_unrealized_pnl_pct, true)} on ${fmtMoney(investments.holdings_market_value, true)} itemized`}
           </div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>Return vs S&amp;P 500</span>
-            <span className="badge badge-slate" style={{ padding: '1px 6px', fontSize: 10 }}>{perfRange.toUpperCase()}</span>
+            <span>{tr('Return vs S&P 500', '收益率对比标普 500')}</span>
+            <span className="badge badge-slate" style={{ padding: '1px 6px', fontSize: 10 }}>
+              {perfRange === '3m' ? tr('3M', '近3月') : perfRange === '6m' ? tr('6M', '近6月') : perfRange === 'ytd' ? tr('YTD', '今年') : tr('ALL', '全部')}
+            </span>
           </div>
           <div className={`kpi-value tabular ${!hasChartHistory ? 'text-muted' : kpiReturns.portfolioPct >= 0 ? 'text-emerald' : 'text-rose'}`}>
             {hasChartHistory ? fmtPct(kpiReturns.portfolioPct, true) : '—'}
@@ -331,24 +337,24 @@ export const InvestmentsView: React.FC<Props> = ({
           <div className="kpi-sub" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {hasChartHistory ? (
               <>
-                <span>S&amp;P 500 {hasBenchmark ? fmtPct(kpiReturns.sp500Pct, true) : 'N/A'}</span>
+                <span>{tr('S&P 500', '标普 500')} {hasBenchmark ? fmtPct(kpiReturns.sp500Pct, true) : 'N/A'}</span>
                 {hasBenchmark && (
                   <span className={`badge tabular ${kpiReturns.alphaPct >= 0 ? 'badge-emerald' : 'badge-rose'}`} style={{ padding: '1px 6px', fontSize: 10.5 }}>
-                    Alpha {fmtPct(kpiReturns.alphaPct, true)}
+                    {tr('Alpha', '超额收益')} {fmtPct(kpiReturns.alphaPct, true)}
                   </span>
                 )}
               </>
             ) : (
-              <span>Insufficient history</span>
+              <span>{tr('Insufficient history', '历史数据不足')}</span>
             )}
           </div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Today&apos;s Change (Live)</div>
+          <div className="kpi-label">{tr("Today's Change (Live)", '今日实时涨跌')}</div>
           <div className={`kpi-value tabular ${investments.holdings_day_change >= 0 ? 'text-emerald' : 'text-rose'}`}>
             {investments.holdings_day_change >= 0 ? '+' : ''}{fmtMoney(investments.holdings_day_change)}
           </div>
-          <div className="kpi-sub">{holdings.length} tracked positions</div>
+          <div className="kpi-sub">{isZh ? `已跟踪 ${holdings.length} 项持仓` : `${holdings.length} tracked positions`}</div>
         </div>
       </section>
 
@@ -358,7 +364,7 @@ export const InvestmentsView: React.FC<Props> = ({
           <div className="card-header" style={{ flexWrap: 'wrap' }}>
             <div style={{ minWidth: 0, flex: '1 1 200px' }}>
               <h2 className="card-title" style={{ flexWrap: 'wrap' }}>
-                <span>Portfolio Performance vs S&amp;P 500</span>
+                <span>{tr('Portfolio Performance vs S&P 500', '组合收益对比标普 500')}</span>
                 {methodologyBadge && (
                   <span className="badge badge-slate" title={investments.methodology_note || methodologyBadge}>
                     {methodologyBadge}
@@ -368,22 +374,22 @@ export const InvestmentsView: React.FC<Props> = ({
               <div className="card-subtitle">
                 {hasChartHistory && activePt ? (
                   <>
-                    <strong>{fmtMonthShort(activePt.month)}</strong> · Portfolio{' '}
+                    <strong>{fmtMonthCompact(activePt.month)}</strong> · {tr('Portfolio', '我的组合')}{' '}
                     <strong className={activePt.portfolio_rel >= 0 ? 'text-emerald' : 'text-rose'}>
                       {fmtPct(activePt.portfolio_rel, true)}
                     </strong>
                     {hasBenchmark && (
                       <>
-                        {' '}vs S&amp;P 500 <strong>{fmtPct(activePt.sp500_rel, true)}</strong>
+                        {' '}vs {tr('S&P 500', '标普 500')} <strong>{fmtPct(activePt.sp500_rel, true)}</strong>
                       </>
                     )}
                   </>
                 ) : (
-                  investments.methodology_note || 'Performance benchmark'
+                  investments.methodology_note || tr('Performance benchmark', '收益基准对比')
                 )}
               </div>
             </div>
-            <div className="month-pills" role="group" aria-label="Performance range" style={{ flexShrink: 0, maxWidth: '100%' }}>
+            <div className="month-pills" role="group" aria-label={tr('Performance range', '收益区间')} style={{ flexShrink: 0, maxWidth: '100%' }}>
               {(['3m', '6m', 'ytd', 'all'] as const).map(r => (
                 <button
                   key={r}
@@ -392,7 +398,7 @@ export const InvestmentsView: React.FC<Props> = ({
                   aria-pressed={perfRange === r}
                   onClick={() => setPerfRange(r)}
                 >
-                  {r.toUpperCase()}
+                  {r === '3m' ? tr('3M', '近3月') : r === '6m' ? tr('6M', '近6月') : r === 'ytd' ? tr('YTD', '今年') : tr('ALL', '全部')}
                 </button>
               ))}
             </div>
@@ -407,21 +413,23 @@ export const InvestmentsView: React.FC<Props> = ({
           {!hasChartHistory ? (
             <div style={{ padding: '26px 16px', textAlign: 'center', borderRadius: 12, background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', fontSize: 12.5 }}>
               <div style={{ fontWeight: 650, color: 'var(--text-primary)', marginBottom: 4 }}>
-                {series.length === 1 ? `1 snapshot recorded (${fmtMonthShort(series[0].month)})` : 'Not enough historical data yet'}
+                {series.length === 1
+                  ? (isZh ? `仅记录了 1 次快照 (${fmtMonthCompact(series[0].month)})` : `1 snapshot recorded (${fmtMonthCompact(series[0].month)})`)
+                  : tr('Not enough historical data yet', '暂无足够的历史收益数据')}
               </div>
               <div style={{ color: 'var(--text-muted)', maxWidth: 420, margin: '0 auto' }}>
-                {investments.methodology_note || 'Sync additional monthly snapshots or Robinhood holdings history to compare portfolio performance against the S&P 500.'}
+                {investments.methodology_note || tr('Sync additional monthly snapshots or Robinhood holdings history to compare portfolio performance against the S&P 500.', '同步更多月度快照或 Robinhood 持仓历史后，即可对比标普 500 收益曲线。')}
               </div>
             </div>
           ) : (
             <>
               <div style={{ display: 'flex', gap: 14, fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 6, flexWrap: 'wrap' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ width: 12, height: 2.5, background: '#10b981', display: 'inline-block' }} /> My Portfolio
+                  <span style={{ width: 12, height: 2.5, background: '#10b981', display: 'inline-block' }} /> {tr('My Portfolio', '我的组合')}
                 </span>
                 {hasBenchmark && (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ width: 12, height: 2, borderTop: '2px dashed #94a3b8', display: 'inline-block' }} /> S&amp;P 500 (SPY)
+                    <span style={{ width: 12, height: 2, borderTop: '2px dashed #94a3b8', display: 'inline-block' }} /> {tr('S&P 500 (SPY)', '标普 500 (SPY)')}
                   </span>
                 )}
               </div>
@@ -488,7 +496,7 @@ export const InvestmentsView: React.FC<Props> = ({
                       )}
                       {showLbl && (
                         <text x={xOf(i)} y={H - 7} textAnchor={i === 0 ? 'start' : i === series.length - 1 ? 'end' : 'middle'} fontSize="9.5" fill="var(--text-muted)">
-                          {fmtMonthShort(p.month)}
+                          {fmtMonthCompact(p.month)}
                         </text>
                       )}
                     </g>
@@ -503,12 +511,14 @@ export const InvestmentsView: React.FC<Props> = ({
         <div className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">Cross-Brokerage Allocation</h2>
-              <div className="card-subtitle">All {invAccounts.length} accounts &amp; holdings combined · Click a slice to filter</div>
+              <h2 className="card-title">{tr('Cross-Brokerage Allocation', '跨券商资产配置')}</h2>
+              <div className="card-subtitle">
+                {isZh ? `合并全部 ${invAccounts.length} 个账户与持仓 · 点击扇区筛选` : `All ${invAccounts.length} accounts & holdings combined · Click a slice to filter`}
+              </div>
             </div>
             {selectedSliceObj && (
               <button type="button" className="btn btn-sm" onClick={() => setSelectedSlice(null)}>
-                <X size={12} /> Clear filter: {selectedSliceObj.label}
+                <X size={12} /> {tr('Clear filter:', '清除筛选：')} {assetClassLabel(selectedSliceObj.label)}
               </button>
             )}
           </div>
@@ -537,7 +547,7 @@ export const InvestmentsView: React.FC<Props> = ({
                   />
                 );
               })}
-              <text x="50%" y="47%" textAnchor="middle" fontSize="11" fill="var(--text-muted)">Total</text>
+              <text x="50%" y="47%" textAnchor="middle" fontSize="11" fill="var(--text-muted)">{tr('Total', '总计')}</text>
               <text x="50%" y="59%" textAnchor="middle" fontSize="15" fontWeight="750" fill="var(--text-primary)">
                 {fmtMoney(investments.total_value, true)}
               </text>
@@ -546,7 +556,7 @@ export const InvestmentsView: React.FC<Props> = ({
             <div style={{ flex: 1, minWidth: 190, display: 'flex', flexDirection: 'column', gap: 4 }}>
               {investments.allocation.length === 0 ? (
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)', padding: '8px 4px' }}>
-                  No investment accounts or holdings allocated yet. Add a holding or brokerage account to see allocation breakdown.
+                  {tr('No investment accounts or holdings allocated yet. Add a holding or brokerage account to see allocation breakdown.', '暂无投资账户或持仓配置数据，请添加持仓或券商账户查看分布。')}
                 </div>
               ) : (
                 investments.allocation.map(a => (
@@ -562,7 +572,7 @@ export const InvestmentsView: React.FC<Props> = ({
                   >
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, minWidth: 0 }}>
                       <span style={{ width: 9, height: 9, borderRadius: 999, background: a.color, flexShrink: 0 }} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.label}</span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{assetClassLabel(a.label)}</span>
                     </span>
                     <span className="tabular" style={{ fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
                       <strong>{a.pct}%</strong> <span className="text-muted">({fmtMoney(a.value, true)})</span>
@@ -580,25 +590,25 @@ export const InvestmentsView: React.FC<Props> = ({
         <div className="card-header">
           <div>
             <h2 className="card-title">
-              All Brokerage &amp; Retirement Accounts ({selectedSlice ? `${filteredAccountRows.length}/${invAccounts.length}` : invAccounts.length})
+              {tr('All Brokerage & Retirement Accounts', '全部券商与退休账户')} ({selectedSlice ? `${filteredAccountRows.length}/${invAccounts.length}` : invAccounts.length})
             </h2>
-            <div className="card-subtitle">Assign each account&apos;s primary asset class to refine your global allocation pie</div>
+            <div className="card-subtitle">{tr("Assign each account's primary asset class to refine your global allocation pie", '为每个账户指定主要资产类别以精准统计全局配置比例')}</div>
           </div>
           {selectedSliceObj && (
             <button type="button" className="btn btn-sm" onClick={() => setSelectedSlice(null)}>
-              <X size={12} /> Clear filter ({selectedSliceObj.label})
+              <X size={12} /> {tr('Clear filter', '清除筛选')} ({assetClassLabel(selectedSliceObj.label)})
             </button>
           )}
         </div>
-        <HorizontalDragStrip scrollClassName="table-wrap" ariaLabel="Brokerage and retirement accounts table" ignoreInteractive>
+        <HorizontalDragStrip scrollClassName="table-wrap" ariaLabel={tr('Brokerage and retirement accounts table', '券商与退休账户表')} ignoreInteractive>
           <table className="data-table">
             <thead>
               <tr>
-                <th>Institution</th>
-                <th>Account</th>
-                <th>Asset Class</th>
-                <th className="num">Weight</th>
-                <th className="num">Balance</th>
+                <th>{tr('Institution', '机构')}</th>
+                <th>{tr('Account', '账户')}</th>
+                <th>{tr('Asset Class', '资产类别')}</th>
+                <th className="num">{tr('Weight', '占比')}</th>
+                <th className="num">{tr('Balance', '市值')}</th>
               </tr>
             </thead>
             <tbody>
@@ -607,11 +617,15 @@ export const InvestmentsView: React.FC<Props> = ({
                   <td colSpan={5} style={{ textAlign: 'center', padding: 18, color: 'var(--text-muted)', whiteSpace: 'normal' }}>
                     {selectedSlice ? (
                       <>
-                        No brokerage accounts are directly assigned to <strong>{selectedSliceObj?.label || selectedSlice}</strong> — matching positions are filtered in Tracked Holdings below.{' '}
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedSlice(null)}>Clear filter</button>
+                        {isZh ? (
+                          <>暂无直接归类为 <strong>{assetClassLabel(selectedSliceObj?.label || selectedSlice)}</strong> 的券商账户 — 匹配的持仓已在下方「已跟踪持仓」中筛选显示。</>
+                        ) : (
+                          <>No brokerage accounts are directly assigned to <strong>{selectedSliceObj?.label || selectedSlice}</strong> — matching positions are filtered in Tracked Holdings below.</>
+                        )}{' '}
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedSlice(null)}>{tr('Clear filter', '清除筛选')}</button>
                       </>
                     ) : (
-                      'No investment accounts synced yet.'
+                      tr('No investment accounts synced yet.', '暂未同步投资账户。')
                     )}
                   </td>
                 </tr>
@@ -628,12 +642,12 @@ export const InvestmentsView: React.FC<Props> = ({
                       <select
                         className="select"
                         style={{ padding: '4px 8px', fontSize: 12, maxWidth: 155 }}
-                        aria-label={`Asset class for ${a.name}`}
+                        aria-label={isZh ? `${a.name} 资产类别` : `Asset class for ${a.name}`}
                         value={a.asset_category}
                         onChange={e => { onUpdateAccountClass(a.id, e.target.value).catch(() => {}); }}
                       >
                         {ASSET_CLASS_OPTIONS.map(opt => (
-                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          <option key={opt.value} value={opt.value}>{assetClassLabel(opt.label)}</option>
                         ))}
                       </select>
                     </td>
@@ -652,35 +666,35 @@ export const InvestmentsView: React.FC<Props> = ({
         <div className="card-header">
           <div>
             <h2 className="card-title">
-              Tracked Holdings ({selectedSlice ? `${filteredHoldings.length}/${holdings.length}` : holdings.length})
+              {tr('Tracked Holdings', '已跟踪持仓')} ({selectedSlice ? `${filteredHoldings.length}/${holdings.length}` : holdings.length})
             </h2>
-            <div className="card-subtitle">Live Robinhood MCP positions + custom holdings across Fidelity, Vanguard, Schwab, etc.</div>
+            <div className="card-subtitle">{tr('Live Robinhood MCP positions + custom holdings across Fidelity, Vanguard, Schwab, etc.', 'Robinhood 实时持仓 + Fidelity、Vanguard、Schwab 等手动持仓明细')}</div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {selectedSliceObj && (
               <button type="button" className="btn btn-sm" onClick={() => setSelectedSlice(null)}>
-                <X size={12} /> Clear filter ({selectedSliceObj.label})
+                <X size={12} /> {tr('Clear filter', '清除筛选')} ({assetClassLabel(selectedSliceObj.label)})
               </button>
             )}
             <button type="button" className="btn btn-primary btn-sm" onClick={openAddHolding}>
-              <Plus size={13} /> Add Holding
+              <Plus size={13} /> {tr('Add Holding', '添加持仓')}
             </button>
           </div>
         </div>
 
-        <HorizontalDragStrip scrollClassName="table-wrap" ariaLabel="Tracked holdings table" ignoreInteractive>
+        <HorizontalDragStrip scrollClassName="table-wrap" ariaLabel={tr('Tracked holdings table', '已跟踪持仓明细表')} ignoreInteractive>
           <table className="data-table compact-table">
             <thead>
               <tr>
-                <th>Symbol</th>
-                <th>Brokerage</th>
-                <th>Class</th>
-                <th className="num">Qty</th>
-                <th className="num">Avg Cost</th>
-                <th className="num">Price</th>
-                <th className="num">Value</th>
-                <th className="num">Unrealized P&amp;L</th>
-                <th className="num">Action</th>
+                <th>{tr('Symbol', '代码')}</th>
+                <th>{tr('Brokerage', '券商')}</th>
+                <th>{tr('Class', '类别')}</th>
+                <th className="num">{tr('Qty', '数量')}</th>
+                <th className="num">{tr('Avg Cost', '均价')}</th>
+                <th className="num">{tr('Price', '现价')}</th>
+                <th className="num">{tr('Value', '市值')}</th>
+                <th className="num">{tr('Unrealized P&L', '浮动盈亏')}</th>
+                <th className="num">{tr('Action', '操作')}</th>
               </tr>
             </thead>
             <tbody>
@@ -689,11 +703,15 @@ export const InvestmentsView: React.FC<Props> = ({
                   <td colSpan={9} style={{ textAlign: 'center', padding: 18, color: 'var(--text-muted)', whiteSpace: 'normal' }}>
                     {selectedSlice ? (
                       <>
-                        No itemized holdings match <strong>{selectedSliceObj?.label || selectedSlice}</strong>.{' '}
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedSlice(null)}>Clear filter</button>
+                        {isZh ? (
+                          <>没有匹配 <strong>{assetClassLabel(selectedSliceObj?.label || selectedSlice)}</strong> 的持仓明细。</>
+                        ) : (
+                          <>No itemized holdings match <strong>{selectedSliceObj?.label || selectedSlice}</strong>.</>
+                        )}{' '}
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedSlice(null)}>{tr('Clear filter', '清除筛选')}</button>
                       </>
                     ) : (
-                      'No tracked holdings yet.'
+                      tr('No tracked holdings yet.', '暂无持仓明细。')
                     )}
                   </td>
                 </tr>
@@ -716,8 +734,8 @@ export const InvestmentsView: React.FC<Props> = ({
                     </td>
                     <td>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-                        <span className="badge badge-slate" style={{ padding: '2px 6px', fontSize: 10.5 }}>{h.asset_class.toUpperCase()}</span>
-                        {h.region === 'international' && <span className="badge badge-amber" style={{ padding: '1px 5px', fontSize: 10 }}>INTL</span>}
+                        <span className="badge badge-slate" style={{ padding: '2px 6px', fontSize: 10.5 }}>{isZh ? assetClassLabel(h.asset_class) : h.asset_class.toUpperCase()}</span>
+                        {h.region === 'international' && <span className="badge badge-amber" style={{ padding: '1px 5px', fontSize: 10 }}>{tr('INTL', '国际')}</span>}
                       </div>
                     </td>
                     <td className="num tabular">{h.quantity.toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
@@ -739,21 +757,21 @@ export const InvestmentsView: React.FC<Props> = ({
                           type="button"
                           className="icon-btn"
                           style={{ width: 26, height: 26 }}
-                          aria-label={`Edit ${h.symbol}`}
-                          title={`Edit ${h.symbol}`}
+                          aria-label={isZh ? `编辑 ${h.symbol}` : `Edit ${h.symbol}`}
+                          title={isZh ? `编辑 ${h.symbol}` : `Edit ${h.symbol}`}
                           onClick={() => openEditHolding(h)}
                         >
                           <Edit3 size={12} />
                         </button>
                         {h.is_manual ? (
                           <InlineConfirmButton
-                            ariaLabel={`Delete ${h.symbol}`}
-                            confirmLabel="Confirm?"
+                            ariaLabel={isZh ? `删除 ${h.symbol}` : `Delete ${h.symbol}`}
+                            confirmLabel={tr('Confirm?', '确认？')}
                             icon={<Trash2 size={12} />}
                             onConfirm={() => onDeleteHolding(h.id)}
                           />
                         ) : (
-                          <span className="badge badge-emerald" style={{ padding: '2px 6px', fontSize: 10.5 }}>Live</span>
+                          <span className="badge badge-emerald" style={{ padding: '2px 6px', fontSize: 10.5 }}>{tr('Live', '实时')}</span>
                         )}
                       </div>
                     </td>
@@ -777,18 +795,18 @@ export const InvestmentsView: React.FC<Props> = ({
             onKeyDown={e => { if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName === 'INPUT') { e.preventDefault(); handleSaveHolding(); } }}
             role="dialog"
             aria-modal="true"
-            aria-label={editingHolding ? `Edit Holding ${editingHolding.symbol}` : 'Add Investment Holding'}
+            aria-label={editingHolding ? (isZh ? `编辑持仓 ${editingHolding.symbol}` : `Edit Holding ${editingHolding.symbol}`) : tr('Add Investment Holding', '添加投资持仓')}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: 16 }}>
-                {editingHolding ? `Edit Holding · ${editingHolding.symbol}` : 'Add / Update Holding'}
+                {editingHolding ? `${tr('Edit Holding', '编辑持仓')} · ${editingHolding.symbol}` : tr('Add / Update Holding', '添加 / 更新持仓')}
               </h3>
-              <button type="button" className="icon-btn" onClick={() => setHoldingModal(false)} aria-label="Close"><X size={16} /></button>
+              <button type="button" className="icon-btn" onClick={() => setHoldingModal(false)} aria-label={tr('Close', '关闭')}><X size={16} /></button>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: 10 }}>
               <div className="field">
-                <label htmlFor="h-sym">Symbol</label>
+                <label htmlFor="h-sym">{tr('Symbol', '代码')}</label>
                 <input
                   id="h-sym"
                   className="input"
@@ -799,14 +817,14 @@ export const InvestmentsView: React.FC<Props> = ({
                 />
               </div>
               <div className="field">
-                <label htmlFor="h-name">Name</label>
+                <label htmlFor="h-name">{tr('Name', '名称')}</label>
                 <input id="h-name" className="input" placeholder="Vanguard Total Stock ETF" value={name} onChange={e => setName(e.target.value)} />
               </div>
             </div>
 
             <div className="form-grid-3">
               <div className="field">
-                <label htmlFor="h-acct">Linked Account</label>
+                <label htmlFor="h-acct">{tr('Linked Account', '关联账户')}</label>
                 <select
                   id="h-acct"
                   className="select"
@@ -819,45 +837,45 @@ export const InvestmentsView: React.FC<Props> = ({
                     if (found?.institution && !brokerage) setBrokerage(found.institution);
                   }}
                 >
-                  <option value="">Other / Manual Brokerage</option>
+                  <option value="">{tr('Other / Manual Brokerage', '其他 / 手动券商')}</option>
                   {invAccounts.map(a => <option key={a.id} value={a.id}>{a.institution} · {a.name}</option>)}
                 </select>
               </div>
               <div className="field">
-                <label htmlFor="h-brok">Brokerage Label</label>
+                <label htmlFor="h-brok">{tr('Brokerage Label', '券商名称')}</label>
                 <input id="h-brok" className="input" placeholder="Fidelity / Vanguard / Schwab" value={brokerage} onChange={e => setBrokerage(e.target.value)} />
               </div>
               <div className="field">
-                <label htmlFor="h-mask">Account Mask</label>
-                <input id="h-mask" className="input tabular" placeholder="e.g. 1234" value={accountMask} onChange={e => setAccountMask(e.target.value)} />
+                <label htmlFor="h-mask">{tr('Account Mask', '账户尾号')}</label>
+                <input id="h-mask" className="input tabular" placeholder={tr('e.g. 1234', '如 1234')} value={accountMask} onChange={e => setAccountMask(e.target.value)} />
               </div>
             </div>
 
             <div className="form-grid-2">
               <div className="field">
-                <label htmlFor="h-cls">Asset Class</label>
+                <label htmlFor="h-cls">{tr('Asset Class', '资产类别')}</label>
                 <select id="h-cls" className="select" value={assetClass} onChange={e => setAssetClass(e.target.value)}>
-                  <option value="equity">Equity / Stock</option>
-                  <option value="etf">ETF / Index Fund</option>
-                  <option value="bond">Bond / Fixed Income</option>
-                  <option value="crypto">Crypto</option>
-                  <option value="cash">Cash / Money Market</option>
+                  <option value="equity">{tr('Equity / Stock', '股票')}</option>
+                  <option value="etf">{tr('ETF / Index Fund', 'ETF / 指数基金')}</option>
+                  <option value="bond">{tr('Bond / Fixed Income', '债券 / 固收')}</option>
+                  <option value="crypto">{tr('Crypto', '加密货币')}</option>
+                  <option value="cash">{tr('Cash / Money Market', '现金 / 货币基金')}</option>
                 </select>
               </div>
               <div className="field">
-                <label htmlFor="h-reg">Region</label>
+                <label htmlFor="h-reg">{tr('Region', '市场区域')}</label>
                 <select id="h-reg" className="select" value={region} onChange={e => setRegion(e.target.value)}>
-                  <option value="us">US</option>
-                  <option value="international">International</option>
-                  <option value="global">Global</option>
-                  <option value="crypto">Crypto</option>
+                  <option value="us">{tr('US', '美国')}</option>
+                  <option value="international">{tr('International', '国际市场')}</option>
+                  <option value="global">{tr('Global', '全球')}</option>
+                  <option value="crypto">{tr('Crypto', '加密市场')}</option>
                 </select>
               </div>
             </div>
 
             <div className="form-grid-3">
               <div className="field">
-                <label htmlFor="h-qty">Quantity</label>
+                <label htmlFor="h-qty">{tr('Quantity', '数量')}</label>
                 <input
                   id="h-qty"
                   className="input tabular"
@@ -870,7 +888,7 @@ export const InvestmentsView: React.FC<Props> = ({
                 />
               </div>
               <div className="field">
-                <label htmlFor="h-avg">Avg Cost ($)</label>
+                <label htmlFor="h-avg">{tr('Avg Cost ($)', '平均成本 ($)')}</label>
                 <input
                   id="h-avg"
                   className="input tabular"
@@ -883,7 +901,7 @@ export const InvestmentsView: React.FC<Props> = ({
                 />
               </div>
               <div className="field">
-                <label htmlFor="h-px">Last Price ($)</label>
+                <label htmlFor="h-px">{tr('Last Price ($)', '最新价 ($)')}</label>
                 <input
                   id="h-px"
                   className="input tabular"
@@ -904,9 +922,9 @@ export const InvestmentsView: React.FC<Props> = ({
             )}
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="btn" onClick={() => setHoldingModal(false)}>Cancel</button>
+              <button type="button" className="btn" onClick={() => setHoldingModal(false)}>{tr('Cancel', '取消')}</button>
               <button type="button" className="btn btn-primary" disabled={saving} onClick={handleSaveHolding}>
-                {editingHolding ? 'Update Holding' : 'Save Holding'}
+                {editingHolding ? tr('Update Holding', '更新持仓') : tr('Save Holding', '保存持仓')}
               </button>
             </div>
           </div>

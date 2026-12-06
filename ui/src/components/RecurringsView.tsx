@@ -14,7 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import type { CategoryBudget, Recurring } from '../types';
-import { fmtMoney, fmtMonthLabel, resolveDefaultCategoryId } from '../format';
+import { fmtMoney, resolveDefaultCategoryId } from '../format';
+import { useI18n } from '../i18n';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { useDialogA11y } from './useDialogA11y';
 import { HorizontalDragStrip } from './HorizontalDragStrip';
@@ -46,6 +47,7 @@ export const RecurringsView: React.FC<Props> = ({
   onDelete,
   onAskAgent,
 }) => {
+  const { tr, isZh, catName, freqLabel, statusLabel, fmtMonth } = useI18n();
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
   const [showArchived, setShowArchived] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -116,17 +118,17 @@ export const RecurringsView: React.FC<Props> = ({
     e?.preventDefault();
     if (saving) return;
     if (!merchant.trim()) {
-      setFormErr('Please enter a merchant or bill name.');
+      setFormErr(tr('Please enter a merchant or bill name.', '请输入商户或账单名称。'));
       return;
     }
     const parsedAmt = Number(expectedAmt);
     if (expectedAmt.trim() === '' || !Number.isFinite(parsedAmt) || parsedAmt <= 0) {
-      setFormErr('Expected amount must be a valid number greater than $0.');
+      setFormErr(tr('Expected amount must be a valid number greater than $0.', '预计金额必须大于 $0。'));
       return;
     }
     const parsedDay = Number(dueDay);
     if (dueDay.trim() === '' || !Number.isFinite(parsedDay)) {
-      setFormErr('Due day must be a number between 1 and 31.');
+      setFormErr(tr('Due day must be a number between 1 and 31.', '扣款日必须为 1–31 之间的数字。'));
       return;
     }
     const clampedDay = Math.max(1, Math.min(31, Math.round(parsedDay)));
@@ -149,7 +151,7 @@ export const RecurringsView: React.FC<Props> = ({
       else await onCreate(payload);
       setModalOpen(false);
     } catch (err: any) {
-      setFormErr(String(err?.message || err || 'Failed to save recurring bill.'));
+      setFormErr(String(err?.message || err || tr('Failed to save recurring bill.', '保存固定账单失败。')));
     } finally {
       setSaving(false);
     }
@@ -214,63 +216,63 @@ export const RecurringsView: React.FC<Props> = ({
 
   const statusBadge = (r: Recurring) => {
     if (r.month_status === 'paid') {
-      return <span className="badge badge-emerald"><CheckCircle2 size={11} /> Paid {r.matched_tx?.date?.slice(5) || ''}</span>;
+      return <span className="badge badge-emerald"><CheckCircle2 size={11} /> {statusLabel('paid')} {r.matched_tx?.date?.slice(5) || ''}</span>;
     }
     if (r.month_status === 'overdue') {
-      return <span className="badge badge-rose"><AlertTriangle size={11} /> Overdue</span>;
+      return <span className="badge badge-rose"><AlertTriangle size={11} /> {statusLabel('overdue')}</span>;
     }
     if (r.month_status === 'skipped') {
-      return <span className="badge badge-slate"><SkipForward size={11} /> Skipped</span>;
+      return <span className="badge badge-slate"><SkipForward size={11} /> {statusLabel('skipped')}</span>;
     }
     if (r.month_status === 'not_due') {
-      return <span className="badge badge-slate"><Calendar size={11} /> Not Due</span>;
+      return <span className="badge badge-slate"><Calendar size={11} /> {statusLabel('not_due')}</span>;
     }
-    return <span className="badge badge-sky"><Clock size={11} /> Upcoming</span>;
+    return <span className="badge badge-sky"><Clock size={11} /> {statusLabel('upcoming')}</span>;
   };
 
   return (
     <>
       <section className="kpi-strip">
         <div className="kpi-card">
-          <div className="kpi-label">Paid ({fmtMonthLabel(paceMonth)})</div>
+          <div className="kpi-label">{tr('Paid', '已付账单')} ({fmtMonth(paceMonth)})</div>
           <div className="kpi-value tabular text-emerald">{fmtMoney(stats.paidSum)}</div>
-          <div className="kpi-sub">{stats.paidCount} of {stats.dueCount} due bills matched</div>
+          <div className="kpi-sub">{isZh ? `已匹配 ${stats.paidCount} / ${stats.dueCount} 笔到期账单` : `${stats.paidCount} of ${stats.dueCount} due bills matched`}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Upcoming This Month</div>
+          <div className="kpi-label">{tr('Upcoming This Month', '本月待扣款')}</div>
           <div className="kpi-value tabular text-sky">{fmtMoney(stats.upcomingSum)}</div>
-          <div className="kpi-sub">{stats.upcomingCount} scheduled remaining</div>
+          <div className="kpi-sub">{isZh ? `剩余 ${stats.upcomingCount} 笔待支付` : `${stats.upcomingCount} scheduled remaining`}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Overdue / Unmatched</div>
+          <div className="kpi-label">{tr('Overdue / Unmatched', '逾期 / 未匹配')}</div>
           <div className={`kpi-value tabular ${stats.overdueCount > 0 ? 'text-rose' : 'text-emerald'}`}>
             {stats.overdueCount > 0 ? fmtMoney(stats.overdueSum) : '$0.00'}
           </div>
-          <div className="kpi-sub">{stats.overdueCount} past due date</div>
+          <div className="kpi-sub">{isZh ? `${stats.overdueCount} 笔已过到期日` : `${stats.overdueCount} past due date`}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Monthly Fixed Baseline</div>
+          <div className="kpi-label">{tr('Monthly Fixed Baseline', '月度固定支出基线')}</div>
           <div className="kpi-value tabular">{fmtMoney(stats.monthlyFixed)}</div>
-          <div className="kpi-sub">Annualized {fmtMoney(stats.monthlyFixed * 12, true)}</div>
+          <div className="kpi-sub">{isZh ? `折合年化 ${fmtMoney(stats.monthlyFixed * 12, true)}` : `Annualized ${fmtMoney(stats.monthlyFixed * 12, true)}`}</div>
         </div>
       </section>
 
       <div className="card">
         <div className="card-header">
           <div style={{ minWidth: 0 }}>
-            <h2 className="card-title">Bills &amp; Subscriptions · {fmtMonthLabel(paceMonth)}</h2>
-            <div className="card-subtitle">Track Paid / Upcoming / Overdue status, edit schedules, skip a month, or inspect payment history</div>
+            <h2 className="card-title">{tr('Bills & Subscriptions', '账单与订阅')} · {fmtMonth(paceMonth)}</h2>
+            <div className="card-subtitle">{tr('Track Paid / Upcoming / Overdue status, edit schedules, skip a month, or inspect payment history', '追踪已付 / 待付 / 逾期状态，编辑账单周期、跳过当月或查看历史扣款')}</div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', maxWidth: '100%' }}>
-            <div className="month-pills" role="group" aria-label="Bills view mode">
+            <div className="month-pills" role="group" aria-label={tr('Bills view mode', '账单视图切换')}>
               <button
                 type="button"
                 className={`pill-btn ${viewMode === 'list' ? 'active' : ''}`}
                 aria-pressed={viewMode === 'list'}
                 onClick={() => setViewMode('list')}
               >
-                <List size={12} style={{ verticalAlign: -1 }} /> Timeline
+                <List size={12} style={{ verticalAlign: -1 }} /> {tr('Timeline', '列表')}
               </button>
               <button
                 type="button"
@@ -278,30 +280,32 @@ export const RecurringsView: React.FC<Props> = ({
                 aria-pressed={viewMode === 'calendar'}
                 onClick={() => setViewMode('calendar')}
               >
-                <Calendar size={12} style={{ verticalAlign: -1 }} /> Calendar
+                <Calendar size={12} style={{ verticalAlign: -1 }} /> {tr('Calendar', '日历')}
               </button>
             </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={openNew}>
-              <Plus size={13} /> Add Bill
+              <Plus size={13} /> {tr('Add Bill', '添加账单')}
             </button>
             {allRecurrings.length > recurrings.length && (
               <button type="button" className="btn btn-sm" onClick={() => setShowArchived(v => !v)}>
-                {showArchived ? 'Hide Archived' : `Archived (${allRecurrings.length - recurrings.length})`}
+                {showArchived
+                  ? tr('Hide Archived', '隐藏已归档')
+                  : (isZh ? `已归档 (${allRecurrings.length - recurrings.length})` : `Archived (${allRecurrings.length - recurrings.length})`)}
               </button>
             )}
             {canAskAgent && (
               <button type="button" className="btn btn-sm" onClick={() => onAskAgent('Audit my recurring bills and subscriptions for duplicates, price increases, overdue charges, or unused services.')}>
-                <Sparkles size={13} /> Audit
+                <Sparkles size={13} /> {tr('Audit', 'AI 体检')}
               </button>
             )}
           </div>
         </div>
 
         {viewMode === 'calendar' ? (
-          <HorizontalDragStrip scrollClassName="cal-scroll" ariaLabel="Recurring bills calendar" ignoreInteractive>
+          <HorizontalDragStrip scrollClassName="cal-scroll" ariaLabel={tr('Recurring bills calendar', '固定账单日历')} ignoreInteractive>
             <div className="cal-inner">
               <div className="cal-weekdays">
-                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(w => (
+                {(isZh ? ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']).map(w => (
                   <div key={w} className="cal-weekday">{w}</div>
                 ))}
               </div>
@@ -319,7 +323,7 @@ export const RecurringsView: React.FC<Props> = ({
                               data-recurring-id={r.id}
                               className={`cal-pill status-${r.month_status}`}
                               onClick={() => openEdit(r)}
-                              title={`${r.merchant} · ${fmtMoney(r.expected_amount)} · ${r.month_status}`}
+                              title={`${r.merchant} · ${fmtMoney(r.expected_amount)} · ${statusLabel(r.month_status)}`}
                             >
                               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
                                 {r.category?.emoji} {r.merchant}
@@ -339,7 +343,7 @@ export const RecurringsView: React.FC<Props> = ({
           <div>
             {visibleList.length === 0 ? (
               <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-muted)' }}>
-                No recurring bills tracked yet. Click &quot;+ Add Bill&quot; to add one manually.
+                {tr('No recurring bills tracked yet. Click "+ Add Bill" to add one manually.', '暂无固定账单记录，点击「+ 添加账单」手动添加。')}
               </div>
             ) : (
               visibleList.map(r => {
@@ -350,11 +354,11 @@ export const RecurringsView: React.FC<Props> = ({
                 const overdueDate = (r as { overdue_date?: string | null }).overdue_date;
                 const scheduleText = isWeeklyCadence
                   ? (r.month_status === 'overdue'
-                    ? `Overdue since ${overdueDate || r.next_due_date}`
-                    : `Next due ${r.next_due_date || r.due_date_in_month}`)
+                    ? (isZh ? `自 ${overdueDate || r.next_due_date} 起逾期` : `Overdue since ${overdueDate || r.next_due_date}`)
+                    : (isZh ? `下次到期 ${r.next_due_date || r.due_date_in_month}` : `Next due ${r.next_due_date || r.due_date_in_month}`))
                   : (r.month_status === 'overdue' && overdueDate
-                    ? `Overdue since ${overdueDate} (day ${r.due_day})`
-                    : `Due day ${r.due_day} (${r.due_date_in_month})`);
+                    ? (isZh ? `自 ${overdueDate} 起逾期（每月${r.due_day}日）` : `Overdue since ${overdueDate} (day ${r.due_day})`)
+                    : (isZh ? `每月${r.due_day}日到期 (${r.due_date_in_month})` : `Due day ${r.due_day} (${r.due_date_in_month})`));
                 return (
                   <div key={r.id} style={{ borderBottom: '1px solid var(--border-subtle)', paddingBottom: isExpanded ? 10 : 0 }}>
                     <div
@@ -381,8 +385,8 @@ export const RecurringsView: React.FC<Props> = ({
                           <div className="tx-merchant">
                             <span>{r.merchant}</span>
                             {statusBadge(r)}
-                            <span className="badge badge-slate">{r.frequency}</span>
-                            {r.is_manual && <span className="badge badge-slate">Manual</span>}
+                            <span className="badge badge-slate">{freqLabel(r.frequency)}</span>
+                            {r.is_manual && <span className="badge badge-slate">{tr('Manual', '手动')}</span>}
                             {r.price_change_pct > 2 && (
                               <span className="badge badge-rose">
                                 <AlertTriangle size={11} /> +{r.price_change_pct}%
@@ -392,9 +396,9 @@ export const RecurringsView: React.FC<Props> = ({
                           <div className="tx-sub">
                             {scheduleText}
                             {r.matched_tx
-                              ? ` · Matched ${fmtMoney(r.matched_tx.amount)} on ${r.matched_tx.date}`
+                              ? (isZh ? ` · 已匹配 ${r.matched_tx.date} ${fmtMoney(r.matched_tx.amount)}` : ` · Matched ${fmtMoney(r.matched_tx.amount)} on ${r.matched_tx.date}`)
                               : r.last_paid_date
-                                ? ` · Last paid ${r.last_paid_date} (${fmtMoney(r.last_paid_amount)})`
+                                ? (isZh ? ` · 上次扣款 ${r.last_paid_date} (${fmtMoney(r.last_paid_amount)})` : ` · Last paid ${r.last_paid_date} (${fmtMoney(r.last_paid_amount)})`)
                                 : ''}
                             {r.account_name ? ` · ${r.account_name}` : ''}
                           </div>
@@ -406,7 +410,7 @@ export const RecurringsView: React.FC<Props> = ({
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          title="View payment history"
+                          title={tr('View payment history', '查看历史扣款')}
                           onClick={() => setExpandedId(isExpanded ? null : r.id)}
                         >
                           <History size={13} /> {historyList.length}
@@ -414,12 +418,12 @@ export const RecurringsView: React.FC<Props> = ({
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          title={isSkipped ? 'Unskip this month' : 'Skip this month'}
+                          title={isSkipped ? tr('Unskip this month', '取消跳过本月') : tr('Skip this month', '跳过本月')}
                           onClick={() => { onSkipMonth(r.id, paceMonth, !isSkipped).catch(() => {}); }}
                         >
-                          <SkipForward size={13} /> {isSkipped ? 'Unskip' : 'Skip'}
+                          <SkipForward size={13} /> {isSkipped ? tr('Unskip', '恢复') : tr('Skip', '跳过')}
                         </button>
-                        <button type="button" className="icon-btn" aria-label={`Edit ${r.merchant}`} onClick={() => openEdit(r)}>
+                        <button type="button" className="icon-btn" aria-label={isZh ? `编辑 ${r.merchant}` : `Edit ${r.merchant}`} onClick={() => openEdit(r)}>
                           <Edit3 size={13} />
                         </button>
                         <button
@@ -427,7 +431,7 @@ export const RecurringsView: React.FC<Props> = ({
                           className="btn btn-ghost btn-sm"
                           onClick={() => { onToggleActive(r.id, !r.active).catch(() => {}); }}
                         >
-                          {r.active ? 'Hide' : 'Restore'}
+                          {r.active ? tr('Hide', '归档') : tr('Restore', '恢复')}
                         </button>
                       </div>
                     </div>
@@ -435,11 +439,15 @@ export const RecurringsView: React.FC<Props> = ({
                     {isExpanded && (
                       <div className="rec-history-box">
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6, flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: 12, fontWeight: 650 }}>Payment History ({historyList.length} charges found)</span>
-                          {r.notes && <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Note: {r.notes}</span>}
+                          <span style={{ fontSize: 12, fontWeight: 650 }}>
+                            {isZh ? `历史扣款记录（共 ${historyList.length} 笔）` : `Payment History (${historyList.length} charges found)`}
+                          </span>
+                          {r.notes && <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{tr('Note', '备注')}: {r.notes}</span>}
                         </div>
                         {historyList.length === 0 ? (
-                          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>No historical transactions matched pattern &quot;{r.match_pattern}&quot;.</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                            {isZh ? `暂无匹配关键词「${r.match_pattern}」的历史交易。` : `No historical transactions matched pattern "${r.match_pattern}".`}
+                          </div>
                         ) : (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                             {historyList.map(p => (
@@ -471,19 +479,19 @@ export const RecurringsView: React.FC<Props> = ({
             onKeyDown={e => { if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName === 'INPUT') { e.preventDefault(); handleSave(); } }}
             role="dialog"
             aria-modal="true"
-            aria-label="Recurring Bill Editor"
+            aria-label={tr('Recurring Bill Editor', '固定账单编辑器')}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>{editing ? `Edit Bill · ${editing.merchant}` : 'Add Recurring Bill'}</h3>
-              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="Close"><X size={16} /></button>
+              <h3 style={{ margin: 0, fontSize: 16 }}>{editing ? `${tr('Edit Bill', '编辑账单')} · ${editing.merchant}` : tr('Add Recurring Bill', '添加固定账单')}</h3>
+              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label={tr('Close', '关闭')}><X size={16} /></button>
             </div>
 
             <div className="field">
-              <label htmlFor="rec-merch">Merchant / Bill Name</label>
+              <label htmlFor="rec-merch">{tr('Merchant / Bill Name', '商户 / 账单名称')}</label>
               <input
                 id="rec-merch"
                 className="input"
-                placeholder="e.g. Netflix, Gym, Rent"
+                placeholder={tr('e.g. Netflix, Gym, Rent', '如：Netflix、房租、健身房')}
                 value={merchant}
                 onChange={e => { setMerchant(e.target.value); setFormErr(null); }}
                 required
@@ -492,7 +500,7 @@ export const RecurringsView: React.FC<Props> = ({
 
             <div className="form-grid-3">
               <div className="field">
-                <label htmlFor="rec-amt">Expected Amount ($)</label>
+                <label htmlFor="rec-amt">{tr('Expected Amount ($)', '预计金额 ($)')}</label>
                 <input
                   id="rec-amt"
                   className="input tabular"
@@ -505,17 +513,17 @@ export const RecurringsView: React.FC<Props> = ({
                 />
               </div>
               <div className="field">
-                <label htmlFor="rec-freq">Frequency</label>
+                <label htmlFor="rec-freq">{tr('Frequency', '周期')}</label>
                 <select id="rec-freq" className="select" value={frequency} onChange={e => setFrequency(e.target.value)}>
-                  <option value="weekly">Weekly</option>
-                  <option value="biweekly">Biweekly</option>
-                  <option value="monthly">Monthly</option>
-                  <option value="quarterly">Quarterly</option>
-                  <option value="annual">Annual</option>
+                  <option value="weekly">{freqLabel('weekly')}</option>
+                  <option value="biweekly">{freqLabel('biweekly')}</option>
+                  <option value="monthly">{freqLabel('monthly')}</option>
+                  <option value="quarterly">{freqLabel('quarterly')}</option>
+                  <option value="annual">{freqLabel('annual')}</option>
                 </select>
               </div>
               <div className="field">
-                <label htmlFor="rec-day">Due Day (1–31)</label>
+                <label htmlFor="rec-day">{tr('Due Day (1–31)', '扣款日 (1–31)')}</label>
                 <input
                   id="rec-day"
                   className="input tabular"
@@ -536,27 +544,27 @@ export const RecurringsView: React.FC<Props> = ({
 
             <div className="form-grid-2">
               <div className="field">
-                <label htmlFor="rec-cat">Category</label>
+                <label htmlFor="rec-cat">{tr('Category', '分类')}</label>
                 <select id="rec-cat" className="select" value={categoryId} onChange={e => setCategoryId(e.target.value)}>
                   {categories.filter(c => !c.is_hidden || c.id === categoryId).map(c => (
-                    <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>
+                    <option key={c.id} value={c.id}>{c.emoji} {catName(c)}</option>
                   ))}
                 </select>
               </div>
               <div className="field">
-                <label htmlFor="rec-acct">Payment Account</label>
-                <input id="rec-acct" className="input" placeholder="e.g. Chase Sapphire" value={accountName} onChange={e => setAccountName(e.target.value)} />
+                <label htmlFor="rec-acct">{tr('Payment Account', '扣款账户')}</label>
+                <input id="rec-acct" className="input" placeholder={tr('e.g. Chase Sapphire', '如：Chase 信用卡')} value={accountName} onChange={e => setAccountName(e.target.value)} />
               </div>
             </div>
 
             <div className="field">
-              <label htmlFor="rec-pat">Transaction Match Substring</label>
-              <input id="rec-pat" className="input" placeholder="lowercase text to auto-match paid txs" value={pattern} onChange={e => setPattern(e.target.value)} />
+              <label htmlFor="rec-pat">{tr('Transaction Match Substring', '交易自动匹配关键词')}</label>
+              <input id="rec-pat" className="input" placeholder={tr('lowercase text to auto-match paid txs', '用于自动匹配已扣款交易的小写关键词')} value={pattern} onChange={e => setPattern(e.target.value)} />
             </div>
 
             <div className="field">
-              <label htmlFor="rec-notes">Notes</label>
-              <input id="rec-notes" className="input" placeholder="Optional memo..." value={notes} onChange={e => setNotes(e.target.value)} />
+              <label htmlFor="rec-notes">{tr('Notes', '备注')}</label>
+              <input id="rec-notes" className="input" placeholder={tr('Optional memo...', '可选备注...')} value={notes} onChange={e => setNotes(e.target.value)} />
             </div>
 
             {formErr && (
@@ -568,9 +576,9 @@ export const RecurringsView: React.FC<Props> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               {editing ? (
                 <InlineConfirmButton
-                  label="Delete"
-                  ariaLabel={`Delete recurring bill ${editing.merchant}`}
-                  confirmLabel="Confirm Delete?"
+                  label={tr('Delete', '删除')}
+                  ariaLabel={isZh ? `删除固定账单 ${editing.merchant}` : `Delete recurring bill ${editing.merchant}`}
+                  confirmLabel={tr('Confirm Delete?', '确认删除？')}
                   icon={<Trash2 size={13} />}
                   className="btn btn-sm text-rose"
                   disabled={saving}
@@ -580,7 +588,7 @@ export const RecurringsView: React.FC<Props> = ({
                       await onDelete(editing.id);
                       setModalOpen(false);
                     } catch (err: any) {
-                      setFormErr(String(err?.message || err || 'Failed to delete bill.'));
+                      setFormErr(String(err?.message || err || tr('Failed to delete bill.', '删除账单失败。')));
                     } finally {
                       setSaving(false);
                     }
@@ -588,9 +596,9 @@ export const RecurringsView: React.FC<Props> = ({
                 />
               ) : <span />}
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="btn" onClick={() => setModalOpen(false)}>Cancel</button>
+                <button type="button" className="btn" onClick={() => setModalOpen(false)}>{tr('Cancel', '取消')}</button>
                 <button type="button" className="btn btn-primary" disabled={saving} onClick={handleSave}>
-                  {editing ? 'Save Bill' : 'Create Bill'}
+                  {editing ? tr('Save Bill', '保存账单') : tr('Create Bill', '创建账单')}
                 </button>
               </div>
             </div>

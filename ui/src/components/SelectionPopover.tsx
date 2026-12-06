@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Sparkles, Paperclip, MessageSquare, Copy } from 'lucide-react';
 import { bridge } from '../api';
+import { useI18n } from '../i18n';
 
 interface Props {
   enabled: boolean;
@@ -28,6 +29,7 @@ export const SelectionPopover: React.FC<Props> = ({
   onAttachOnly,
   onNotify,
 }) => {
+  const { tr } = useI18n();
   const [pop, setPop] = useState<PopPos | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
 
@@ -132,7 +134,7 @@ export const SelectionPopover: React.FC<Props> = ({
       style={{ top: pop.top, left: pop.left }}
       onMouseDown={(e) => e.preventDefault()}
       role="toolbar"
-      aria-label="Actions for selected text"
+      aria-label={tr('Actions for selected text', '选中文本操作')}
     >
       <button
         type="button"
@@ -141,10 +143,10 @@ export const SelectionPopover: React.FC<Props> = ({
           const t = pop.text;
           clearDomSel();
           const ok = await bridge.copyText(t);
-          onNotify(ok ? 'Copied to clipboard' : 'Copy failed');
+          onNotify(ok ? tr('Copied to clipboard', '已复制到剪贴板') : tr('Copy failed', '复制失败'));
         }}
       >
-        <Copy size={12} /> Copy
+        <Copy size={12} /> {tr('Copy', '复制')}
       </button>
       <button
         type="button"
@@ -155,7 +157,7 @@ export const SelectionPopover: React.FC<Props> = ({
           onLookup(t);
         }}
       >
-        <Sparkles size={12} /> {effectiveCanMessage ? 'Lookup' : 'Copy Prompt'}
+        <Sparkles size={12} /> {effectiveCanMessage ? tr('Lookup', '查询') : tr('Copy Prompt', '复制提问')}
       </button>
       <button
         type="button"
@@ -166,7 +168,7 @@ export const SelectionPopover: React.FC<Props> = ({
           onAskWithSelection(t);
         }}
       >
-        <MessageSquare size={12} /> {effectiveCanMessage ? 'Ask…' : 'Draft…'}
+        <MessageSquare size={12} /> {effectiveCanMessage ? tr('Ask…', '提问…') : tr('Draft…', '草拟…')}
       </button>
       <button
         type="button"
@@ -177,7 +179,7 @@ export const SelectionPopover: React.FC<Props> = ({
           onAttachOnly(t);
         }}
       >
-        <Paperclip size={12} /> Attach
+        <Paperclip size={12} /> {tr('Attach', '引用')}
       </button>
     </div>
   );

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { bridge } from '../api';
 import type { AnomalyAlert, AutoSyncConfig } from '../types';
+import { useI18n } from '../i18n';
 import { useDialogA11y } from './useDialogA11y';
 
 interface Props {
@@ -52,6 +53,7 @@ export const InsightsModal: React.FC<Props> = ({
   onAskAgent,
   onNotify,
 }) => {
+  const { tr, isZh } = useI18n();
   const [subTab, setSubTab] = useState<'alerts' | 'digest' | 'autosync'>(initialTab);
   const [digestType, setDigestType] = useState<'weekly' | 'monthly'>('weekly');
   const [digestMd, setDigestMd] = useState('');
@@ -107,10 +109,10 @@ export const InsightsModal: React.FC<Props> = ({
       setDigestMd(res?.markdown || '');
       setDigestHtml(res?.html || '');
       if (saveToDisk && res?.saved_paths?.markdown_path) {
-        onNotify(`Saved digest to ${res.saved_paths.markdown_path}`);
+        onNotify(isZh ? `已保存简报至 ${res.saved_paths.markdown_path}` : `Saved digest to ${res.saved_paths.markdown_path}`);
       }
     } catch (e: any) {
-      onNotify(`Digest error: ${e?.message || e}`);
+      onNotify(isZh ? `生成简报失败：${e?.message || e}` : `Digest error: ${e?.message || e}`);
     } finally {
       setDigestLoading(false);
     }
@@ -158,14 +160,14 @@ export const InsightsModal: React.FC<Props> = ({
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Insights, Digest & Auto-Sync"
+        aria-label={tr('Insights, Digest & Auto-Sync', '提醒、简报与自动同步')}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h3 style={{ margin: 0, fontSize: 17 }}>Proactive Alerts, Digests &amp; Background Sync</h3>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button>
+          <h3 style={{ margin: 0, fontSize: 17 }}>{tr('Proactive Alerts, Digests & Background Sync', '异常提醒、财务简报与后台同步')}</h3>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Close', '关闭')}><X size={16} /></button>
         </div>
 
-        <div className="month-pills" role="tablist" aria-label="Insights sections" style={{ alignSelf: 'flex-start' }}>
+        <div className="month-pills" role="tablist" aria-label={tr('Insights sections', '洞察分区')} style={{ alignSelf: 'flex-start' }}>
           <button
             type="button"
             role="tab"
@@ -173,7 +175,7 @@ export const InsightsModal: React.FC<Props> = ({
             className={`pill-btn ${subTab === 'alerts' ? 'active' : ''}`}
             onClick={() => setSubTab('alerts')}
           >
-            <Bell size={12} style={{ verticalAlign: -1 }} /> Alerts ({activeAlerts.length})
+            <Bell size={12} style={{ verticalAlign: -1 }} /> {tr('Alerts', '提醒')} ({activeAlerts.length})
           </button>
           <button
             type="button"
@@ -182,7 +184,7 @@ export const InsightsModal: React.FC<Props> = ({
             className={`pill-btn ${subTab === 'digest' ? 'active' : ''}`}
             onClick={() => setSubTab('digest')}
           >
-            <FileText size={12} style={{ verticalAlign: -1 }} /> Weekly / Monthly Digest
+            <FileText size={12} style={{ verticalAlign: -1 }} /> {tr('Weekly / Monthly Digest', '周报 / 月报')}
           </button>
           <button
             type="button"
@@ -191,7 +193,7 @@ export const InsightsModal: React.FC<Props> = ({
             className={`pill-btn ${subTab === 'autosync' ? 'active' : ''}`}
             onClick={() => setSubTab('autosync')}
           >
-            <Clock size={12} style={{ verticalAlign: -1 }} /> Background Auto-Sync
+            <Clock size={12} style={{ verticalAlign: -1 }} /> {tr('Background Auto-Sync', '后台自动同步')}
           </button>
         </div>
 
@@ -200,11 +202,11 @@ export const InsightsModal: React.FC<Props> = ({
           <div role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                Detects budget overspends, unusual large charges, subscription price hikes, and duplicate card charges.
+                {tr('Detects budget overspends, unusual large charges, subscription price hikes, and duplicate card charges.', '自动检测预算超支、异常大额消费、订阅涨价以及信用卡重复扣款。')}
               </span>
               {dismissedCount > 0 && (
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => { onRestoreAlerts().catch(() => {}); }}>
-                  <RotateCcw size={12} /> Restore {dismissedCount}
+                  <RotateCcw size={12} /> {isZh ? `恢复已忽略 (${dismissedCount})` : `Restore ${dismissedCount}`}
                 </button>
               )}
             </div>
@@ -212,7 +214,7 @@ export const InsightsModal: React.FC<Props> = ({
             {activeAlerts.length === 0 ? (
               <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-secondary)', background: 'var(--bg-elevated)', borderRadius: 12 }}>
                 <CheckCircle2 size={24} className="text-emerald" style={{ marginBottom: 6 }} />
-                <div>All clear! Zero active spending anomalies right now.</div>
+                <div>{tr('All clear! Zero active spending anomalies right now.', '一切正常！当前没有未处理的消费异常提醒。')}</div>
               </div>
             ) : (
               activeAlerts.map(a => (
@@ -248,11 +250,11 @@ export const InsightsModal: React.FC<Props> = ({
                           onClose();
                         }}
                       >
-                        <Sparkles size={12} /> Inspect
+                        <Sparkles size={12} /> {tr('Inspect', '排查')}
                       </button>
                     )}
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => { onDismissAlert(a.key).catch(() => {}); }}>
-                      Dismiss
+                      {tr('Dismiss', '忽略')}
                     </button>
                   </div>
                 </div>
@@ -265,14 +267,14 @@ export const InsightsModal: React.FC<Props> = ({
         {subTab === 'digest' && (
           <div role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              <div className="month-pills" role="group" aria-label="Digest period">
+              <div className="month-pills" role="group" aria-label={tr('Digest period', '简报周期')}>
                 <button
                   type="button"
                   aria-pressed={digestType === 'weekly'}
                   className={`pill-btn ${digestType === 'weekly' ? 'active' : ''}`}
                   onClick={() => setDigestType('weekly')}
                 >
-                  Weekly Digest
+                  {tr('Weekly Digest', '每周简报')}
                 </button>
                 <button
                   type="button"
@@ -280,7 +282,7 @@ export const InsightsModal: React.FC<Props> = ({
                   className={`pill-btn ${digestType === 'monthly' ? 'active' : ''}`}
                   onClick={() => setDigestType('monthly')}
                 >
-                  Monthly Digest
+                  {tr('Monthly Digest', '月度简报')}
                 </button>
               </div>
 
@@ -290,11 +292,11 @@ export const InsightsModal: React.FC<Props> = ({
                   className="btn btn-sm"
                   onClick={async () => {
                     const ok = await bridge.copyText(digestMd);
-                    onNotify(ok ? 'Copied Markdown digest to clipboard' : 'Copy failed');
+                    onNotify(ok ? tr('Copied Markdown digest to clipboard', '已复制 Markdown 简报') : tr('Copy failed', '复制失败'));
                   }}
                   disabled={!digestMd}
                 >
-                  <Copy size={12} /> Copy MD
+                  <Copy size={12} /> {tr('Copy MD', '复制 MD')}
                 </button>
                 <button
                   type="button"
@@ -305,7 +307,7 @@ export const InsightsModal: React.FC<Props> = ({
                   }}
                   disabled={!digestHtml}
                 >
-                  <Download size={12} /> Save HTML/MD
+                  <Download size={12} /> {tr('Save HTML/MD', '保存 HTML/MD')}
                 </button>
                 <button
                   type="button"
@@ -313,7 +315,7 @@ export const InsightsModal: React.FC<Props> = ({
                   disabled={busy}
                   onClick={async () => {
                     if (!digestEmail.trim()) {
-                      onNotify('Set a digest email in the Auto-Sync tab first');
+                      onNotify(tr('Set a digest email in the Auto-Sync tab first', '请先在「后台自动同步」中填写接收邮箱'));
                       setSubTab('autosync');
                       return;
                     }
@@ -324,22 +326,22 @@ export const InsightsModal: React.FC<Props> = ({
                         type: digestType,
                         month,
                       });
-                      if (res?.ok) onNotify(`Created Gmail draft for ${digestEmail}`);
-                      else onNotify(`Gmail draft skipped: ${res?.error || 'check Gmail auth'} (saved to data/reports)`);
+                      if (res?.ok) onNotify(isZh ? `已为 ${digestEmail} 创建 Gmail 草稿` : `Created Gmail draft for ${digestEmail}`);
+                      else onNotify(isZh ? `跳过 Gmail 草稿：${res?.error || '请检查 Gmail 授权'}（已保存至 data/reports）` : `Gmail draft skipped: ${res?.error || 'check Gmail auth'} (saved to data/reports)`);
                     } catch (e: any) {
-                      onNotify(`Gmail draft error: ${e?.message || e}`);
+                      onNotify(isZh ? `Gmail 草稿失败：${e?.message || e}` : `Gmail draft error: ${e?.message || e}`);
                     } finally {
                       setBusy(false);
                     }
                   }}
                 >
-                  <Mail size={12} /> Create Gmail Draft
+                  <Mail size={12} /> {tr('Create Gmail Draft', '创建 Gmail 草稿')}
                 </button>
               </div>
             </div>
 
             {digestLoading ? (
-              <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-muted)' }}>Generating digest...</div>
+              <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-muted)' }}>{tr('Generating digest...', '正在生成财务简报...')}</div>
             ) : (
               <pre
                 style={{
@@ -368,15 +370,15 @@ export const InsightsModal: React.FC<Props> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 12, borderRadius: 11, background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', flexWrap: 'wrap', gap: 8 }}>
               <div>
                 <div style={{ fontSize: 13.5, fontWeight: 650 }}>
-                  macOS Background Scheduler (LaunchAgent){' '}
+                  {tr('macOS Background Scheduler (LaunchAgent)', 'macOS 后台定时任务 (LaunchAgent)')}{' '}
                   <span className={`badge ${schedulerInstalled ? 'badge-emerald' : 'badge-slate'}`}>
-                    {schedulerInstalled ? 'Installed' : 'Not Installed'}
+                    {schedulerInstalled ? tr('Installed', '已安装') : tr('Not Installed', '未安装')}
                   </span>
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
                   {autoSyncConfig.last_run_at
-                    ? `Last run: ${autoSyncConfig.last_run_at.slice(0, 19).replace('T', ' ')} · ${autoSyncConfig.last_run_status || 'ok'}`
-                    : 'Runs local inbox ingest, rollover/snapshots, receipt matcher & digest generator automatically.'}
+                    ? `${tr('Last run:', '上次运行：')} ${autoSyncConfig.last_run_at.slice(0, 19).replace('T', ' ')} · ${autoSyncConfig.last_run_status || 'ok'}`
+                    : tr('Runs local inbox ingest, rollover/snapshots, receipt matcher & digest generator automatically.', '自动执行本地收件箱导入、预算结转快照、小票匹配与简报生成。')}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -395,7 +397,7 @@ export const InsightsModal: React.FC<Props> = ({
                     }
                   }}
                 >
-                  <RefreshCw size={12} className={busy ? 'spin' : ''} /> Run Now
+                  <RefreshCw size={12} className={busy ? 'spin' : ''} /> {tr('Run Now', '立即运行')}
                 </button>
                 {schedulerInstalled ? (
                   <button
@@ -414,7 +416,7 @@ export const InsightsModal: React.FC<Props> = ({
                       }
                     }}
                   >
-                    Disable Schedule
+                    {tr('Disable Schedule', '停用定时任务')}
                   </button>
                 ) : (
                   <button
@@ -441,7 +443,7 @@ export const InsightsModal: React.FC<Props> = ({
                       }
                     }}
                   >
-                    Enable LaunchAgent
+                    {tr('Enable LaunchAgent', '启用 LaunchAgent')}
                   </button>
                 )}
               </div>
@@ -449,43 +451,53 @@ export const InsightsModal: React.FC<Props> = ({
 
             <div className="form-grid-3">
               <div className="field">
-                <label htmlFor="as-freq">Sync Frequency</label>
+                <label htmlFor="as-freq">{tr('Sync Frequency', '同步频率')}</label>
                 <select id="as-freq" className="select" value={freq} onChange={e => setFreq(e.target.value as any)}>
-                  <option value="every_6h">Every 6 Hours</option>
-                  <option value="daily">Daily</option>
-                  <option value="weekly">Weekly</option>
+                  <option value="every_6h">{tr('Every 6 Hours', '每 6 小时')}</option>
+                  <option value="daily">{tr('Daily', '每天')}</option>
+                  <option value="weekly">{tr('Weekly', '每周')}</option>
                 </select>
               </div>
               <div className="field">
-                <label htmlFor="as-time">Run Time</label>
+                <label htmlFor="as-time">{tr('Run Time', '运行时间')}</label>
                 <input id="as-time" className="input" type="time" value={timeOfDay} onChange={e => setTimeOfDay(e.target.value)} />
               </div>
               <div className="field">
-                <label htmlFor="as-dfreq">Digest Cadence</label>
+                <label htmlFor="as-dfreq">{tr('Digest Cadence', '简报周期')}</label>
                 <select id="as-dfreq" className="select" value={digestFreq} onChange={e => setDigestFreq(e.target.value as any)}>
-                  <option value="weekly">Weekly</option>
-                  <option value="monthly">Monthly</option>
-                  <option value="off">Off</option>
+                  <option value="weekly">{tr('Weekly', '每周')}</option>
+                  <option value="monthly">{tr('Monthly', '每月')}</option>
+                  <option value="off">{tr('Off', '关闭')}</option>
                 </select>
               </div>
             </div>
 
             <div className="form-grid-2">
               <div className="field">
-                <label htmlFor="as-day">Weekly Day</label>
+                <label htmlFor="as-day">{tr('Weekly Day', '每周推送日')}</label>
                 <select id="as-day" className="select" value={digestDay} onChange={e => setDigestDay(e.target.value)}>
-                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => <option key={d} value={d}>{d}</option>)}
+                  {[
+                    ['Sun', '周日'],
+                    ['Mon', '周一'],
+                    ['Tue', '周二'],
+                    ['Wed', '周三'],
+                    ['Thu', '周四'],
+                    ['Fri', '周五'],
+                    ['Sat', '周六'],
+                  ].map(([val, zhLbl]) => (
+                    <option key={val} value={val}>{isZh ? zhLbl : val}</option>
+                  ))}
                 </select>
               </div>
               <div className="field">
-                <label htmlFor="as-email">Digest Email Address (for Gmail Draft / Reports)</label>
+                <label htmlFor="as-email">{tr('Digest Email Address (for Gmail Draft / Reports)', '简报邮箱地址（用于生成 Gmail 草稿）')}</label>
                 <input id="as-email" className="input" type="email" placeholder="you@gmail.com" value={digestEmail} onChange={e => setDigestEmail(e.target.value)} />
               </div>
             </div>
 
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
               <input type="checkbox" checked={autoMatch} onChange={e => setAutoMatch(e.target.checked)} />
-              Automatically run fuzzy receipt matching during background sync
+              {tr('Automatically run fuzzy receipt matching during background sync', '后台同步时自动运行小票模糊匹配')}
             </label>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -498,7 +510,7 @@ export const InsightsModal: React.FC<Props> = ({
                     onClose();
                   }}
                 >
-                  <Sparkles size={12} /> Full E2E Sync via AGY
+                  <Sparkles size={12} /> {tr('Full E2E Sync via AGY', '通过 AGY 全量端到端同步')}
                 </button>
               ) : <span />}
               <button
@@ -526,7 +538,7 @@ export const InsightsModal: React.FC<Props> = ({
                   }
                 }}
               >
-                {schedulerInstalled ? 'Save & Apply Schedule' : 'Save Schedule Settings'}
+                {schedulerInstalled ? tr('Save & Apply Schedule', '保存并更新定时计划') : tr('Save Schedule Settings', '保存定时设置')}
               </button>
             </div>
           </div>

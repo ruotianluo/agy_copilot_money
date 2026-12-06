@@ -3,6 +3,7 @@ import { Copy, ClipboardPaste, Scissors, Sparkles, MessageSquare, Paperclip, Che
 import { bridge } from '../api';
 import type { Recurring, Transaction } from '../types';
 import { fmtMoney } from '../format';
+import { useI18n } from '../i18n';
 
 interface Props {
   transactions: Transaction[];
@@ -108,6 +109,7 @@ export const ContextMenu: React.FC<Props> = ({
   onAttachOnly,
   onReviewTx,
 }) => {
+  const { tr } = useI18n();
   const [menu, setMenu] = useState<MenuState | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -193,7 +195,7 @@ export const ContextMenu: React.FC<Props> = ({
         if (!text) return;
         e.preventDefault();
         const ok = await bridge.copyText(text);
-        if (ok) onNotify('Copied to clipboard');
+        if (ok) onNotify(tr('Copied to clipboard', '已复制到剪贴板'));
       } else if (key === 'x' && editable) {
         const text = getSelectedEditableText(editable);
         if (!text) return;
@@ -201,7 +203,7 @@ export const ContextMenu: React.FC<Props> = ({
         const ok = await bridge.copyText(text);
         if (ok) {
           insertAtCursor(editable, '');
-          onNotify('Cut to clipboard');
+          onNotify(tr('Cut to clipboard', '已剪切到剪贴板'));
         }
       } else if (key === 'v' && editable) {
         let nativePasteFired = false;
@@ -213,12 +215,12 @@ export const ContextMenu: React.FC<Props> = ({
           const text = await bridge.pasteText();
           if (nativePasteFired) return;
           if (!text) {
-            onNotify('Clipboard is empty');
+            onNotify(tr('Clipboard is empty', '剪贴板为空'));
             return;
           }
           const ok = insertAtCursor(editable, text);
           if (!ok) {
-            onNotify('Clipboard does not contain a valid number');
+            onNotify(tr('Clipboard does not contain a valid number', '剪贴板内容不是有效数字'));
           }
         } finally {
           editable.removeEventListener('paste', onNativePaste);
@@ -277,7 +279,7 @@ export const ContextMenu: React.FC<Props> = ({
       style={{ top: menu.y, left: menu.x }}
       onMouseDown={(e) => e.stopPropagation()}
       role="menu"
-      aria-label="Context menu"
+      aria-label={tr('Context menu', '右键菜单')}
     >
       {menu.selectedText && (
         <button
@@ -288,10 +290,10 @@ export const ContextMenu: React.FC<Props> = ({
             const t = menu.selectedText;
             close();
             const ok = await bridge.copyText(t);
-            onNotify(ok ? 'Copied to clipboard' : 'Copy failed');
+            onNotify(ok ? tr('Copied to clipboard', '已复制到剪贴板') : tr('Copy failed', '复制失败'));
           }}
         >
-          <Copy size={13} /> Copy
+          <Copy size={13} /> {tr('Copy', '复制')}
         </button>
       )}
 
@@ -307,11 +309,11 @@ export const ContextMenu: React.FC<Props> = ({
             const ok = await bridge.copyText(t);
             if (ok) {
               insertAtCursor(el, '');
-              onNotify('Cut to clipboard');
+              onNotify(tr('Cut to clipboard', '已剪切到剪贴板'));
             }
           }}
         >
-          <Scissors size={13} /> Cut
+          <Scissors size={13} /> {tr('Cut', '剪切')}
         </button>
       )}
 
@@ -326,13 +328,13 @@ export const ContextMenu: React.FC<Props> = ({
             const text = await bridge.pasteText();
             if (text) {
               const ok = insertAtCursor(el, text);
-              onNotify(ok ? 'Pasted from clipboard' : 'Clipboard does not contain a valid number');
+              onNotify(ok ? tr('Pasted from clipboard', '已粘贴') : tr('Clipboard does not contain a valid number', '剪贴板内容不是有效数字'));
             } else {
-              onNotify('Clipboard is empty');
+              onNotify(tr('Clipboard is empty', '剪贴板为空'));
             }
           }}
         >
-          <ClipboardPaste size={13} /> Paste
+          <ClipboardPaste size={13} /> {tr('Paste', '粘贴')}
         </button>
       )}
 
@@ -348,7 +350,7 @@ export const ContextMenu: React.FC<Props> = ({
             el.select();
           }}
         >
-          Select All
+          {tr('Select All', '全选')}
         </button>
       )}
 
@@ -365,7 +367,7 @@ export const ContextMenu: React.FC<Props> = ({
               onLookup(t);
             }}
           >
-            <Sparkles size={13} /> {effectiveCanMessage ? 'Lookup in AGY' : 'Copy Lookup Prompt'}
+            <Sparkles size={13} /> {effectiveCanMessage ? tr('Lookup in AGY', '在 AGY 中查询') : tr('Copy Lookup Prompt', '复制查询提示')}
           </button>
           <button
             type="button"
@@ -377,7 +379,7 @@ export const ContextMenu: React.FC<Props> = ({
               onAskWithSelection(t);
             }}
           >
-            <MessageSquare size={13} /> {effectiveCanMessage ? 'Ask AGY…' : 'Draft in Command Bar…'}
+            <MessageSquare size={13} /> {effectiveCanMessage ? tr('Ask AGY…', '向 AGY 提问…') : tr('Draft in Command Bar…', '在命令栏草拟…')}
           </button>
           <button
             type="button"
@@ -389,7 +391,7 @@ export const ContextMenu: React.FC<Props> = ({
               onAttachOnly(t);
             }}
           >
-            <Paperclip size={13} /> {effectiveCanMessage ? 'Attach to chat' : 'Attach to Command Bar'}
+            <Paperclip size={13} /> {effectiveCanMessage ? tr('Attach to chat', '引用到对话') : tr('Attach to Command Bar', '引用到命令栏')}
           </button>
         </>
       )}
@@ -406,10 +408,10 @@ export const ContextMenu: React.FC<Props> = ({
               close();
               const summary = `${tx.date} | ${tx.merchant} (${tx.raw_merchant}) | ${fmtMoney(tx.amount)} | ${tx.account_name}`;
               const ok = await bridge.copyText(summary);
-              onNotify(ok ? 'Copied transaction details' : 'Copy failed');
+              onNotify(ok ? tr('Copied transaction details', '已复制交易详情') : tr('Copy failed', '复制失败'));
             }}
           >
-            <Copy size={13} /> Copy transaction
+            <Copy size={13} /> {tr('Copy transaction', '复制交易详情')}
           </button>
           <button
             type="button"
@@ -421,7 +423,7 @@ export const ContextMenu: React.FC<Props> = ({
               onLookup(`${tx.merchant} (${tx.raw_merchant}, ${fmtMoney(tx.amount)} on ${tx.date})`);
             }}
           >
-            <Sparkles size={13} /> {effectiveCanMessage ? 'Lookup Merchant in AGY' : 'Copy Lookup Prompt'}
+            <Sparkles size={13} /> {effectiveCanMessage ? tr('Lookup Merchant in AGY', '在 AGY 查询此商户') : tr('Copy Lookup Prompt', '复制查询提示')}
           </button>
           <button
             type="button"
@@ -433,7 +435,7 @@ export const ContextMenu: React.FC<Props> = ({
               onReviewTx(tx);
             }}
           >
-            <Check size={13} /> {menu.tx.reviewed ? 'Unmark Reviewed' : 'Mark Reviewed'}
+            <Check size={13} /> {menu.tx.reviewed ? tr('Unmark Reviewed', '取消已审标记') : tr('Mark Reviewed', '标记为已审')}
           </button>
         </>
       )}
@@ -450,10 +452,10 @@ export const ContextMenu: React.FC<Props> = ({
               close();
               const summary = `${r.merchant} | ${fmtMoney(r.expected_amount)} (${r.frequency}) | Due ${r.due_date_in_month} | ${r.month_status}`;
               const ok = await bridge.copyText(summary);
-              onNotify(ok ? 'Copied recurring bill' : 'Copy failed');
+              onNotify(ok ? tr('Copied recurring bill', '已复制固定账单') : tr('Copy failed', '复制失败'));
             }}
           >
-            <Copy size={13} /> Copy recurring bill
+            <Copy size={13} /> {tr('Copy recurring bill', '复制固定账单')}
           </button>
           <button
             type="button"
@@ -465,7 +467,7 @@ export const ContextMenu: React.FC<Props> = ({
               onLookup(`${r.merchant} recurring bill (${fmtMoney(r.expected_amount)} ${r.frequency}, due ${r.due_date_in_month}, status: ${r.month_status})`);
             }}
           >
-            <Sparkles size={13} /> {effectiveCanMessage ? 'Inspect Bill in AGY' : 'Copy Bill Audit Prompt'}
+            <Sparkles size={13} /> {effectiveCanMessage ? tr('Inspect Bill in AGY', '在 AGY 排查此账单') : tr('Copy Bill Audit Prompt', '复制排查提示')}
           </button>
           <button
             type="button"
@@ -477,7 +479,7 @@ export const ContextMenu: React.FC<Props> = ({
               onAskWithSelection(`${r.merchant} (${fmtMoney(r.expected_amount)} / ${r.frequency}, due ${r.due_date_in_month})`);
             }}
           >
-            <MessageSquare size={13} /> {effectiveCanMessage ? 'Ask AGY…' : 'Draft in Command Bar…'}
+            <MessageSquare size={13} /> {effectiveCanMessage ? tr('Ask AGY…', '向 AGY 提问…') : tr('Draft in Command Bar…', '在命令栏草拟…')}
           </button>
         </>
       )}
@@ -491,10 +493,10 @@ export const ContextMenu: React.FC<Props> = ({
             close();
             const text = window.getSelection()?.toString() || document.title;
             const ok = await bridge.copyText(text);
-            onNotify(ok ? 'Copied' : 'Copy failed');
+            onNotify(ok ? tr('Copied', '已复制') : tr('Copy failed', '复制失败'));
           }}
         >
-          <Copy size={13} /> Copy Page Title
+          <Copy size={13} /> {tr('Copy Page Title', '复制页面标题')}
         </button>
       )}
     </div>

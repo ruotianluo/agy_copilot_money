@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, Save, Trash2, TrendingUp, TrendingDown } from 'lucide-react';
 import { bridge } from '../api';
 import type { Account, AccountGroup, AccountHistoryPoint } from '../types';
-import { fmtAxisMoney, fmtLiability, fmtMoney, fmtMonthShort } from '../format';
+import { fmtAxisMoney, fmtLiability, fmtMoney } from '../format';
+import { useI18n } from '../i18n';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { useDialogA11y } from './useDialogA11y';
 
@@ -21,6 +22,7 @@ export const ManualAccountModal: React.FC<AccountEditorProps> = ({
   onSave,
   onDelete,
 }) => {
+  const { tr, isZh } = useI18n();
   const [name, setName] = useState('');
   const [institution, setInstitution] = useState('');
   const [group, setGroup] = useState<AccountGroup>('real_estate');
@@ -66,17 +68,17 @@ export const ManualAccountModal: React.FC<AccountEditorProps> = ({
     e?.preventDefault();
     if (saving) return;
     if (!name.trim()) {
-      setFormErr('Please enter an account or asset name.');
+      setFormErr(tr('Please enter an account or asset name.', '请输入账户或资产名称。'));
       return;
     }
     const parsedBal = Number(balance);
     if (balance.trim() === '' || !Number.isFinite(parsedBal)) {
-      setFormErr('Please enter a valid numeric balance (0 is allowed).');
+      setFormErr(tr('Please enter a valid numeric balance (0 is allowed).', '请输入有效的数字余额（可为 0）。'));
       return;
     }
     const parsedLimit = creditLimit.trim() !== '' ? Number(creditLimit) : null;
     if (parsedLimit !== null && (!Number.isFinite(parsedLimit) || parsedLimit < 0)) {
-      setFormErr('Credit limit / principal must be a valid non-negative number.');
+      setFormErr(tr('Credit limit / principal must be a valid non-negative number.', '信用额度或本金必须为非负数字。'));
       return;
     }
     setFormErr(null);
@@ -96,7 +98,7 @@ export const ManualAccountModal: React.FC<AccountEditorProps> = ({
       );
       onClose();
     } catch (err: any) {
-      setFormErr(String(err?.message || err || 'Failed to save account.'));
+      setFormErr(String(err?.message || err || tr('Failed to save account.', '保存账户失败。')));
     } finally {
       setSaving(false);
     }
@@ -113,51 +115,51 @@ export const ManualAccountModal: React.FC<AccountEditorProps> = ({
         onKeyDown={e => { if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName === 'INPUT') { e.preventDefault(); submit(); } }}
         role="dialog"
         aria-modal="true"
-        aria-label="Manual Asset or Liability"
+        aria-label={tr('Manual Asset or Liability', '手动资产或负债')}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h3 style={{ margin: 0, fontSize: 16 }}>{editing ? `Update ${editing.name}` : 'Add Manual Asset / Liability'}</h3>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><X size={16} /></button>
+          <h3 style={{ margin: 0, fontSize: 16 }}>{editing ? `${tr('Update', '更新')} ${editing.name}` : tr('Add Manual Asset / Liability', '添加手动资产 / 负债')}</h3>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Close', '关闭')}><X size={16} /></button>
         </div>
 
         <div className="field">
-          <label htmlFor="ma-grp">Category / Type</label>
+          <label htmlFor="ma-grp">{tr('Category / Type', '资产 / 负债类型')}</label>
           <select id="ma-grp" className="select" value={group} onChange={e => setGroup(e.target.value as AccountGroup)}>
-            <optgroup label="Assets (+ Net Worth)">
-              <option value="real_estate">🏠 Real Estate / Home Equity</option>
-              <option value="vehicles">🚗 Vehicle (Car / EV)</option>
-              <option value="other_assets">💎 Other Asset (Valuables / Private Equity)</option>
-              <option value="cash">💵 Manual Cash / Wallet</option>
-              <option value="investments">📈 Manual Brokerage / 401(k)</option>
+            <optgroup label={tr('Assets (+ Net Worth)', '资产（计入净资产 +）')}>
+              <option value="real_estate">{tr('🏠 Real Estate / Home Equity', '🏠 房产 / 房屋净值')}</option>
+              <option value="vehicles">{tr('🚗 Vehicle (Car / EV)', '🚗 车辆资产')}</option>
+              <option value="other_assets">{tr('💎 Other Asset (Valuables / Private Equity)', '💎 其他资产（贵重物品 / 股权）')}</option>
+              <option value="cash">{tr('💵 Manual Cash / Wallet', '💵 手动现金 / 钱包')}</option>
+              <option value="investments">{tr('📈 Manual Brokerage / 401(k)', '📈 手动券商 / 401(k)')}</option>
             </optgroup>
-            <optgroup label="Liabilities (- Net Worth)">
-              <option value="loans">🏦 Mortgage / Auto Loan / Student Loan</option>
-              <option value="credit">💳 Manual Credit Card</option>
+            <optgroup label={tr('Liabilities (- Net Worth)', '负债（扣减净资产 -）')}>
+              <option value="loans">{tr('🏦 Mortgage / Auto Loan / Student Loan', '🏦 房贷 / 车贷 / 助学贷款')}</option>
+              <option value="credit">{tr('💳 Manual Credit Card', '💳 手动信用卡')}</option>
             </optgroup>
           </select>
         </div>
 
         <div className="form-grid-2">
           <div className="field">
-            <label htmlFor="ma-name">Name</label>
+            <label htmlFor="ma-name">{tr('Name', '名称')}</label>
             <input
               id="ma-name"
               className="input"
-              placeholder="e.g. Primary Home, Tesla Model Y, Mortgage"
+              placeholder={tr('e.g. Primary Home, Tesla Model Y, Mortgage', '如：自住房、Tesla Model Y、房贷')}
               value={name}
               onChange={e => { setName(e.target.value); setFormErr(null); }}
               required
             />
           </div>
           <div className="field">
-            <label htmlFor="ma-inst">Institution / Source</label>
-            <input id="ma-inst" className="input" placeholder="e.g. Zillow, KBB, Chase Home" value={institution} onChange={e => setInstitution(e.target.value)} />
+            <label htmlFor="ma-inst">{tr('Institution / Source', '机构 / 估值来源')}</label>
+            <input id="ma-inst" className="input" placeholder={tr('e.g. Zillow, KBB, Chase Home', '如：Zillow、KBB、Chase 房贷')} value={institution} onChange={e => setInstitution(e.target.value)} />
           </div>
         </div>
 
         <div className="form-grid-2">
           <div className="field">
-            <label htmlFor="ma-bal">{group === 'loans' || group === 'credit' ? 'Current Balance Owed ($)' : 'Current Valuation ($)'}</label>
+            <label htmlFor="ma-bal">{group === 'loans' || group === 'credit' ? tr('Current Balance Owed ($)', '当前欠款余额 ($)') : tr('Current Valuation ($)', '当前估值 ($)')}</label>
             <input
               id="ma-bal"
               className="input tabular"
@@ -169,7 +171,7 @@ export const ManualAccountModal: React.FC<AccountEditorProps> = ({
             />
           </div>
           <div className="field">
-            <label htmlFor="ma-lim">{group === 'loans' ? 'Original Principal (opt)' : 'Credit Limit (opt)'}</label>
+            <label htmlFor="ma-lim">{group === 'loans' ? tr('Original Principal (opt)', '原始贷款本金（可选）') : tr('Credit Limit (opt)', '信用额度（可选）')}</label>
             <input
               id="ma-lim"
               className="input tabular"
@@ -183,8 +185,8 @@ export const ManualAccountModal: React.FC<AccountEditorProps> = ({
         </div>
 
         <div className="field">
-          <label htmlFor="ma-notes">Notes (e.g. interest rate, Zillow link, VIN)</label>
-          <input id="ma-notes" className="input" placeholder="Optional details..." value={notes} onChange={e => setNotes(e.target.value)} />
+          <label htmlFor="ma-notes">{tr('Notes (e.g. interest rate, Zillow link, VIN)', '备注（如利率、Zillow 链接、车架号）')}</label>
+          <input id="ma-notes" className="input" placeholder={tr('Optional details...', '可选备注...')} value={notes} onChange={e => setNotes(e.target.value)} />
         </div>
 
         {formErr && (
@@ -196,9 +198,9 @@ export const ManualAccountModal: React.FC<AccountEditorProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {editing && onDelete ? (
             <InlineConfirmButton
-              label={editing.is_manual ? 'Delete' : 'Hide'}
-              ariaLabel={editing.is_manual ? `Delete ${editing.name}` : `Hide ${editing.name}`}
-              confirmLabel={editing.is_manual ? 'Confirm Delete?' : 'Confirm Hide?'}
+              label={editing.is_manual ? tr('Delete', '删除') : tr('Hide', '隐藏')}
+              ariaLabel={editing.is_manual ? (isZh ? `删除 ${editing.name}` : `Delete ${editing.name}`) : (isZh ? `隐藏 ${editing.name}` : `Hide ${editing.name}`)}
+              confirmLabel={editing.is_manual ? tr('Confirm Delete?', '确认删除？') : tr('Confirm Hide?', '确认隐藏？')}
               icon={<Trash2 size={13} />}
               className="btn btn-sm text-rose"
               disabled={saving}
@@ -208,7 +210,7 @@ export const ManualAccountModal: React.FC<AccountEditorProps> = ({
                   await onDelete(editing.id);
                   onClose();
                 } catch (err: any) {
-                  setFormErr(String(err?.message || err || 'Action failed.'));
+                  setFormErr(String(err?.message || err || tr('Action failed.', '操作失败。')));
                 } finally {
                   setSaving(false);
                 }
@@ -216,9 +218,9 @@ export const ManualAccountModal: React.FC<AccountEditorProps> = ({
             />
           ) : <span />}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn" onClick={onClose}>Cancel</button>
+            <button type="button" className="btn" onClick={onClose}>{tr('Cancel', '取消')}</button>
             <button type="button" className="btn btn-primary" disabled={saving} onClick={submit}>
-              <Save size={14} /> {editing ? 'Update Valuation' : 'Add to Net Worth'}
+              <Save size={14} /> {editing ? tr('Update Valuation', '更新估值') : tr('Add to Net Worth', '添加到净资产')}
             </button>
           </div>
         </div>
@@ -234,6 +236,7 @@ interface AccountHistoryDrawerProps {
 }
 
 export const AccountHistoryDrawer: React.FC<AccountHistoryDrawerProps> = ({ account, onClose, onEdit }) => {
+  const { tr, acctGroupLabel, txTypeLabel, fmtMonthCompact } = useI18n();
   const [history, setHistory] = useState<AccountHistoryPoint[]>([]);
   const [recentTxs, setRecentTxs] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -315,19 +318,19 @@ export const AccountHistoryDrawer: React.FC<AccountHistoryDrawerProps> = ({ acco
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Account Balance History"
+        aria-label={tr('Account Balance History', '账户余额历史')}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              {account.institution} · {account.subtype || account.account_group} {account.mask ? `••${account.mask}` : ''}
+              {account.institution} · {account.subtype || acctGroupLabel(account.account_group)} {account.mask ? `••${account.mask}` : ''}
             </div>
             <h3 style={{ margin: '2px 0 4px', fontSize: 18, wordBreak: 'break-word' }}>{account.name}</h3>
             <div className={`tabular ${balClass}`} style={{ fontSize: 24, fontWeight: 750 }}>
               {isLiab ? fmtLiability(account.balance) : fmtMoney(account.balance)}
             </div>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close account history"><X size={16} /></button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Close account history', '关闭账户历史')}><X size={16} /></button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -338,27 +341,27 @@ export const AccountHistoryDrawer: React.FC<AccountHistoryDrawerProps> = ({ acco
               {hasBaselinePct ? ` (${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}%)` : ''}
             </span>
           )}
-          {account.is_manual && <span className="badge badge-sky">Manual Account</span>}
+          {account.is_manual && <span className="badge badge-sky">{tr('Manual Account', '手动账户')}</span>}
           <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => onEdit(account)}>
-            Update Valuation
+            {tr('Update Valuation', '更新估值')}
           </button>
         </div>
 
         <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 12, padding: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 12, fontWeight: 650 }}>Historical Balance Curve</span>
+            <span style={{ fontSize: 12, fontWeight: 650 }}>{tr('Historical Balance Curve', '历史余额曲线')}</span>
             {!loading && hoveredPt && (
               <span className="tabular" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                <strong>{fmtMonthShort(hoveredPt.month)}</strong>:{' '}
+                <strong>{fmtMonthCompact(hoveredPt.month)}</strong>:{' '}
                 <strong style={{ color: 'var(--text-primary)' }}>
                   {isLiab ? fmtLiability(hoveredPt.balance) : fmtMoney(hoveredPt.balance)}
                 </strong>
-                {hoveredPt.estimated ? ' (est)' : ''}
+                {hoveredPt.estimated ? tr(' (est)', '（推算）') : ''}
               </span>
             )}
           </div>
           {loading ? (
-            <div style={{ padding: 24, textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>Loading balance history...</div>
+            <div style={{ padding: 24, textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>{tr('Loading balance history...', '正在加载余额历史...')}</div>
           ) : history.length > 0 ? (
             <svg
               viewBox={`0 0 ${W} ${H}`}
@@ -418,7 +421,7 @@ export const AccountHistoryDrawer: React.FC<AccountHistoryDrawerProps> = ({ acco
                     />
                     {showLbl && (
                       <text x={xOf(i)} y={H - 6} textAnchor={anchor} fontSize="9.5" fill={isHov ? 'var(--text-primary)' : 'var(--text-muted)'}>
-                        {fmtMonthShort(h.month)}
+                        {fmtMonthCompact(h.month)}
                       </text>
                     )}
                   </g>
@@ -426,31 +429,31 @@ export const AccountHistoryDrawer: React.FC<AccountHistoryDrawerProps> = ({ acco
               })}
             </svg>
           ) : (
-            <div style={{ padding: 18, fontSize: 12, color: 'var(--text-muted)' }}>No history snapshots yet.</div>
+            <div style={{ padding: 18, fontSize: 12, color: 'var(--text-muted)' }}>{tr('No history snapshots yet.', '暂无历史余额快照。')}</div>
           )}
         </div>
 
         {account.notes && (
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', padding: '8px 10px', borderRadius: 9, background: 'var(--bg-elevated)' }}>
-            <strong>Notes:</strong> {account.notes}
+            <strong>{tr('Notes:', '备注：')}</strong> {account.notes}
           </div>
         )}
 
         <div>
           <div style={{ fontSize: 12.5, fontWeight: 650, marginBottom: 8 }}>
-            Recent Activity {!loading && `(${recentTxs.length})`}
+            {tr('Recent Activity', '近期交易')} {!loading && `(${recentTxs.length})`}
           </div>
           {loading ? (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '8px 0' }}>Loading recent activity...</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '8px 0' }}>{tr('Loading recent activity...', '正在加载近期交易...')}</div>
           ) : recentTxs.length === 0 ? (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>No transactions recorded on this account.</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tr('No transactions recorded on this account.', '该账户暂无交易记录。')}</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {recentTxs.slice(0, 15).map(t => (
                 <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, padding: '6px 8px', borderRadius: 8, background: 'var(--bg-card)' }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.merchant}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.date} · {t.tx_type}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.date} · {txTypeLabel(t.tx_type)}</div>
                   </div>
                   <div className="tabular" style={{ fontWeight: 650, flexShrink: 0, marginLeft: 10 }}>
                     {fmtMoney(t.amount)}

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download, TrendingUp, TrendingDown } from 'lucide-react';
 import type { MonthlyOverviewPoint } from '../types';
-import { fmtAxisMoney, fmtMoney, fmtMonthLabel, fmtMonthShort, fmtPct } from '../format';
+import { fmtAxisMoney, fmtMoney, fmtPct } from '../format';
+import { useI18n } from '../i18n';
 import { HorizontalDragStrip } from './HorizontalDragStrip';
 
 interface Props {
@@ -21,8 +22,8 @@ function effectiveSavingsRate(m: MonthlyOverviewPoint): number {
   return m.savings_rate_pct;
 }
 
-function formatSavingsRateLabel(m: MonthlyOverviewPoint): string {
-  if (isUnreliablePartialRate(m)) return 'MTD (partial)';
+function formatSavingsRateLabel(m: MonthlyOverviewPoint, isZh = false): string {
+  if (isUnreliablePartialRate(m)) return isZh ? '本月进行中' : 'MTD (partial)';
   if (m.income <= 0 && m.spent <= 0) return '—';
   const rate = effectiveSavingsRate(m);
   if (rate < -100) return '< -100%';
@@ -38,6 +39,7 @@ function savingsRateBadgeClass(m: MonthlyOverviewPoint): string {
 }
 
 export const CashFlowView: React.FC<Props> = ({ monthlyOverview, onSelectMonth, onExportCsv }) => {
+  const { tr, isZh, fmtMonth, fmtMonthCompact } = useI18n();
   const [range, setRange] = useState<'6m' | '12m' | 'all'>('12m');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
@@ -107,54 +109,54 @@ export const CashFlowView: React.FC<Props> = ({ monthlyOverview, onSelectMonth, 
     <>
       <section className="kpi-strip">
         <div className="kpi-card">
-          <div className="kpi-label">Total Income ({data.length}m)</div>
+          <div className="kpi-label">{isZh ? `总收入（${data.length}个月）` : `Total Income (${data.length}m)`}</div>
           <div className="kpi-value tabular text-sky">{fmtMoney(totals.income)}</div>
-          <div className="kpi-sub">Avg {fmtMoney(totals.avgMonthlyIncome)}/mo</div>
+          <div className="kpi-sub">{isZh ? `月均 ${fmtMoney(totals.avgMonthlyIncome)}` : `Avg ${fmtMoney(totals.avgMonthlyIncome)}/mo`}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Total Spending ({data.length}m)</div>
+          <div className="kpi-label">{isZh ? `总支出（${data.length}个月）` : `Total Spending (${data.length}m)`}</div>
           <div className="kpi-value tabular">{fmtMoney(totals.spent)}</div>
-          <div className="kpi-sub">Avg {fmtMoney(totals.avgMonthlySpend)}/mo</div>
+          <div className="kpi-sub">{isZh ? `月均 ${fmtMoney(totals.avgMonthlySpend)}` : `Avg ${fmtMoney(totals.avgMonthlySpend)}/mo`}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Net Cash Flow</div>
+          <div className="kpi-label">{tr('Net Cash Flow', '净现金流')}</div>
           <div className={`kpi-value tabular ${totals.net >= 0 ? 'text-emerald' : 'text-rose'}`}>
             {totals.net >= 0 ? '+' : ''}{fmtMoney(totals.net)}
           </div>
-          <div className="kpi-sub">Income minus net spending</div>
+          <div className="kpi-sub">{tr('Income minus net spending', '收入减去净消费支出')}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Avg Savings Rate</div>
+          <div className="kpi-label">{tr('Avg Savings Rate', '平均储蓄率')}</div>
           <div className={`kpi-value tabular ${totals.avgSavingsRate >= 20 ? 'text-emerald' : totals.avgSavingsRate >= 0 ? 'text-amber' : 'text-rose'}`}>
             {fmtPct(totals.avgSavingsRate)}
           </div>
-          <div className="kpi-sub">Target ≥ 20% healthy savings</div>
+          <div className="kpi-sub">{tr('Target ≥ 20% healthy savings', '健康储蓄率目标 ≥ 20%')}</div>
         </div>
       </section>
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
           <div>
-            <h2 className="card-title">Income vs Spending &amp; Savings Rate</h2>
+            <h2 className="card-title">{tr('Income vs Spending & Savings Rate', '收支趋势与储蓄率')}</h2>
             <div className="card-subtitle">
               {hovered ? (
                 <>
-                  <strong>{fmtMonthLabel(hovered.month)}</strong>
-                  {hovered.is_partial && <> <span className="badge badge-slate" style={{ padding: '1px 6px', fontSize: 10 }}>MTD</span></>}
-                  {' '}· Income{' '}
-                  <span className="text-sky tabular">{fmtMoney(hovered.income)}</span> · Spent{' '}
-                  <span className="text-rose tabular">{fmtMoney(hovered.spent)}</span> · Net{' '}
+                  <strong>{fmtMonth(hovered.month)}</strong>
+                  {hovered.is_partial && <> <span className="badge badge-slate" style={{ padding: '1px 6px', fontSize: 10 }}>{tr('MTD', '本月')}</span></>}
+                  {' '}· {tr('Income', '收入')}{' '}
+                  <span className="text-sky tabular">{fmtMoney(hovered.income)}</span> · {tr('Spent', '支出')}{' '}
+                  <span className="text-rose tabular">{fmtMoney(hovered.spent)}</span> · {tr('Net', '结余')}{' '}
                   <span className={`tabular ${hovered.net_cash_flow >= 0 ? 'text-emerald' : 'text-rose'}`}>
                     {hovered.net_cash_flow >= 0 ? '+' : ''}{fmtMoney(hovered.net_cash_flow)}
-                    {isUnreliablePartialRate(hovered) ? ' · MTD (partial)' : ` (${formatSavingsRateLabel(hovered)})`}
+                    {isUnreliablePartialRate(hovered) ? tr(' · MTD (partial)', ' · 本月进行中') : ` (${formatSavingsRateLabel(hovered, isZh)})`}
                   </span>
                 </>
-              ) : 'Hover a month bar for details'}
+              ) : tr('Hover a month bar for details', '悬停月份柱状图查看详情')}
             </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <div className="month-pills" role="group" aria-label="Cash flow range">
+            <div className="month-pills" role="group" aria-label={tr('Cash flow range', '现金流时间范围')}>
               {(['6m', '12m', 'all'] as const).map(r => (
                 <button
                   key={r}
@@ -163,31 +165,31 @@ export const CashFlowView: React.FC<Props> = ({ monthlyOverview, onSelectMonth, 
                   className={`pill-btn ${range === r ? 'active' : ''}`}
                   onClick={() => setRange(r)}
                 >
-                  {r === '6m' ? '6M' : r === '12m' ? '12M' : 'All'}
+                  {r === '6m' ? tr('6M', '近6月') : r === '12m' ? tr('12M', '近12月') : tr('All', '全部')}
                 </button>
               ))}
             </div>
             <button type="button" className="btn btn-sm" onClick={onExportCsv}>
-              <Download size={13} /> Export CSV
+              <Download size={13} /> {tr('Export CSV', '导出 CSV')}
             </button>
           </div>
         </div>
 
         <div style={{ display: 'flex', gap: 14, fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 8, flexWrap: 'wrap' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 2, background: '#38bdf8', display: 'inline-block' }} /> Income
+            <span style={{ width: 10, height: 10, borderRadius: 2, background: '#38bdf8', display: 'inline-block' }} /> {tr('Income', '收入')}
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 2, background: '#f43f5e', display: 'inline-block' }} /> Spending
+            <span style={{ width: 10, height: 10, borderRadius: 2, background: '#f43f5e', display: 'inline-block' }} /> {tr('Spending', '支出')}
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <span style={{ width: 12, height: 2.5, background: '#10b981', display: 'inline-block' }} /> Savings Rate %
+            <span style={{ width: 12, height: 2.5, background: '#10b981', display: 'inline-block' }} /> {tr('Savings Rate %', '储蓄率 %')}
           </span>
         </div>
 
         {data.length === 0 ? (
           <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
-            No monthly cash flow data available yet. Import or add transactions to populate the chart.
+            {tr('No monthly cash flow data available yet. Import or add transactions to populate the chart.', '暂无月度现金流数据，请导入或添加交易记录。')}
           </div>
         ) : (
         <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }} onMouseLeave={() => setHoverIdx(null)}>
@@ -269,7 +271,7 @@ export const CashFlowView: React.FC<Props> = ({ monthlyOverview, onSelectMonth, 
                     fontWeight={isHov ? 700 : 500}
                     pointerEvents="none"
                   >
-                    {fmtMonthShort(d.month)}
+                    {fmtMonthCompact(d.month)}
                   </text>
                 )}
               </g>
@@ -301,20 +303,20 @@ export const CashFlowView: React.FC<Props> = ({ monthlyOverview, onSelectMonth, 
 
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Monthly Cash Flow Breakdown</h2>
-          <div className="card-subtitle">Click any month row to inspect its transactions &amp; pace</div>
+          <h2 className="card-title">{tr('Monthly Cash Flow Breakdown', '月度现金流明细')}</h2>
+          <div className="card-subtitle">{tr('Click any month row to inspect its transactions & pace', '点击任意月份可查看当月交易与消费进度')}</div>
         </div>
-        <HorizontalDragStrip scrollClassName="table-wrap" ariaLabel="Monthly cash flow breakdown table" ignoreInteractive>
+        <HorizontalDragStrip scrollClassName="table-wrap" ariaLabel={tr('Monthly cash flow breakdown table', '月度现金流明细表')} ignoreInteractive>
           <table className="data-table">
             <thead>
               <tr>
-                <th>Month</th>
-                <th className="num">Income</th>
-                <th className="num">Spending</th>
-                <th className="num">Net Cash Flow</th>
-                <th className="num">Savings Rate</th>
-                <th className="num">Transfers</th>
-                <th className="num">Txs</th>
+                <th>{tr('Month', '月份')}</th>
+                <th className="num">{tr('Income', '收入')}</th>
+                <th className="num">{tr('Spending', '支出')}</th>
+                <th className="num">{tr('Net Cash Flow', '净现金流')}</th>
+                <th className="num">{tr('Savings Rate', '储蓄率')}</th>
+                <th className="num">{tr('Transfers', '转账')}</th>
+                <th className="num">{tr('Txs', '笔数')}</th>
               </tr>
             </thead>
             <tbody>
@@ -333,10 +335,10 @@ export const CashFlowView: React.FC<Props> = ({ monthlyOverview, onSelectMonth, 
                   }}
                 >
                   <td>
-                    <strong>{fmtMonthLabel(m.month)}</strong>
+                    <strong>{fmtMonth(m.month)}</strong>
                     {m.is_partial && (
                       <span className="badge badge-slate" style={{ marginLeft: 6, padding: '1px 6px', fontSize: 10 }}>
-                        MTD
+                        {tr('MTD', '本月')}
                       </span>
                     )}
                   </td>
@@ -351,9 +353,9 @@ export const CashFlowView: React.FC<Props> = ({ monthlyOverview, onSelectMonth, 
                   <td className="num tabular">
                     <span
                       className={`badge ${savingsRateBadgeClass(m)}`}
-                      title={m.is_partial ? 'Month-to-date partial period' : fmtPct(effectiveSavingsRate(m))}
+                      title={m.is_partial ? tr('Month-to-date partial period', '当月统计进行中') : fmtPct(effectiveSavingsRate(m))}
                     >
-                      {formatSavingsRateLabel(m)}
+                      {formatSavingsRateLabel(m, isZh)}
                     </span>
                   </td>
                   <td className="num tabular text-muted">{fmtMoney(m.transfers, true)}</td>

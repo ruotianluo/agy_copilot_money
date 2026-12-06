@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { X, Check, Split, Sparkles, Wand2, Trash2, Link2, Unlink, Receipt, Plus } from 'lucide-react';
 import { bridge } from '../api';
 import type { CategoryBudget, OrderReceipt, Transaction } from '../types';
-import { fmtMoney, fmtShortDate, resolveDefaultCategoryId } from '../format';
+import { fmtMoney, resolveDefaultCategoryId } from '../format';
+import { useI18n } from '../i18n';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { useDialogA11y } from './useDialogA11y';
 
@@ -48,6 +49,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
   onCreateRule,
   onAskAgent,
 }) => {
+  const { tr, isZh, catName, fmtDate } = useI18n();
   const [merchant, setMerchant] = useState('');
   const [categoryId, setCategoryId] = useState('other');
   const [txType, setTxType] = useState<Transaction['tx_type']>('regular');
@@ -172,7 +174,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
   const handleSave = async () => {
     if (saving) return;
     if (!merchant.trim()) {
-      setFormErr('Merchant name cannot be empty.');
+      setFormErr(tr('Merchant name cannot be empty.', '商户名称不能为空。'));
       return;
     }
     setFormErr(null);
@@ -191,7 +193,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
       });
       onClose();
     } catch (err: any) {
-      setFormErr(String(err?.message || err || 'Failed to update transaction.'));
+      setFormErr(String(err?.message || err || tr('Failed to update transaction.', '更新交易失败。')));
     } finally {
       setSaving(false);
     }
@@ -289,12 +291,12 @@ export const TxDetailDrawer: React.FC<Props> = ({
       notes: s.notes.trim(),
     }));
     if (parsed.length < 2 || !parsed.every(s => Number.isFinite(s.amount) && s.amount > 0)) {
-      setSplitErr('Every split amount must be a valid positive number greater than $0.00.');
+      setSplitErr(tr('Every split amount must be a valid positive number greater than $0.00.', '每一项拆分金额必须大于 $0.00。'));
       return;
     }
     const sum = round2(parsed.reduce((acc, s) => acc + s.amount, 0));
     if (Math.abs(sum - tx.amount) > 0.02) {
-      setSplitErr(`Splits sum to ${fmtMoney(sum)} but original is ${fmtMoney(tx.amount)}.`);
+      setSplitErr(isZh ? `拆分合计 ${fmtMoney(sum)} 与原交易 ${fmtMoney(tx.amount)} 不一致。` : `Splits sum to ${fmtMoney(sum)} but original is ${fmtMoney(tx.amount)}.`);
       return;
     }
     setSplitErr('');
@@ -313,7 +315,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
     if (saving) return;
     const pattern = (tx.raw_merchant || tx.merchant || merchant).trim().slice(0, 32);
     if (!pattern) {
-      setFormErr('Cannot create a rule without a merchant name.');
+      setFormErr(tr('Cannot create a rule without a merchant name.', '缺少商户名称，无法创建规则。'));
       return;
     }
     setFormErr(null);
@@ -328,7 +330,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
         apply_existing: true,
       });
     } catch (err: any) {
-      setFormErr(String(err?.message || err || 'Failed to create rule.'));
+      setFormErr(String(err?.message || err || tr('Failed to create rule.', '创建规则失败。')));
     } finally {
       setSaving(false);
     }
@@ -340,7 +342,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
     if (pairAmt.trim() !== '') {
       const parsed = Number(pairAmt);
       if (!Number.isFinite(parsed) || parsed <= 0) {
-        setPairErr('Offset amount must be greater than $0, or leave blank for full amount.');
+        setPairErr(tr('Offset amount must be greater than $0, or leave blank for full amount.', '抵扣金额必须大于 $0，留空则按全额抵扣。'));
         return;
       }
       amtNum = parsed;
@@ -356,7 +358,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
       setShowReimb(false);
       onClose();
     } catch (err: any) {
-      setPairErr(String(err?.message || err || 'Failed to link reimbursement.'));
+      setPairErr(String(err?.message || err || tr('Failed to link reimbursement.', '关联报销失败。')));
     } finally {
       setSaving(false);
     }
@@ -375,41 +377,41 @@ export const TxDetailDrawer: React.FC<Props> = ({
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Transaction Details"
+        aria-label={tr('Transaction Details', '交易详情')}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              {fmtShortDate(tx.date)} · {tx.account_name} {tx.account_mask ? `••${tx.account_mask}` : ''}
+              {fmtDate(tx.date)} · {tx.account_name} {tx.account_mask ? `••${tx.account_mask}` : ''}
             </div>
             <div className={`tabular ${tx.tx_type === 'income' || tx.amount < 0 ? 'text-emerald' : ''}`} style={{ fontSize: 24, fontWeight: 750, marginTop: 2 }}>
               {tx.tx_type === 'income' || tx.amount < 0 ? '+' : ''}{fmtMoney(Math.abs(tx.amount))}
               {tx.reimbursed_total ? (
                 <span className="text-emerald" style={{ fontSize: 13, fontWeight: 600, marginLeft: 8 }}>
-                  Net {fmtMoney(tx.net_amount ?? tx.amount)}
+                  {tr('Net', '净额')} {fmtMoney(tx.net_amount ?? tx.amount)}
                 </span>
               ) : null}
             </div>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close transaction details">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Close transaction details', '关闭交易详情')}>
             <X size={16} />
           </button>
         </div>
 
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <span className="badge badge-slate">Source: {tx.source}</span>
-          {splitParentId && <span className="badge badge-sky">Split Child</span>}
-          {isExcluded && <span className="badge badge-rose">Hidden / Excluded</span>}
-          {tx.pending && <span className="badge badge-amber">Pending</span>}
-          {tx.is_manual && <span className="badge badge-sky">Manual</span>}
+          <span className="badge badge-slate">{tr('Source:', '来源：')} {tx.source}</span>
+          {splitParentId && <span className="badge badge-sky">{tr('Split Child', '拆分明细')}</span>}
+          {isExcluded && <span className="badge badge-rose">{tr('Hidden / Excluded', '已隐藏 / 排除')}</span>}
+          {tx.pending && <span className="badge badge-amber">{tr('Pending', '待入账')}</span>}
+          {tx.is_manual && <span className="badge badge-sky">{tr('Manual', '手动')}</span>}
           {tx.reimbursed_total ? (
-            <span className="badge badge-emerald">AA Reimbursed -{fmtMoney(tx.reimbursed_total)}</span>
+            <span className="badge badge-emerald">{tr('AA Reimbursed', '已 AA 报销')} -{fmtMoney(tx.reimbursed_total)}</span>
           ) : null}
           {tx.reimburses_tx_id && (
-            <span className="badge badge-emerald">Offsetting Expense ({fmtMoney(tx.reimbursement_amount || Math.abs(tx.amount))})</span>
+            <span className="badge badge-emerald">{tr('Offsetting Expense', '抵扣消费')} ({fmtMoney(tx.reimbursement_amount || Math.abs(tx.amount))})</span>
           )}
           {tx.raw_merchant && tx.raw_merchant !== tx.merchant && (
-            <span className="badge badge-slate" title={tx.raw_merchant}>Raw: {tx.raw_merchant.slice(0, 28)}</span>
+            <span className="badge badge-slate" title={tx.raw_merchant}>{tr('Raw:', '原始：')} {tx.raw_merchant.slice(0, 28)}</span>
           )}
         </div>
 
@@ -418,10 +420,10 @@ export const TxDetailDrawer: React.FC<Props> = ({
           <div style={{ background: 'var(--bg-elevated)', border: '1px solid rgba(56,189,248,0.28)', borderRadius: 11, padding: 11, display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Receipt size={13} className="text-sky" /> Matched {matchedReceipt.vendor} Order {matchedReceipt.order_id ? `#${matchedReceipt.order_id}` : ''}
+                <Receipt size={13} className="text-sky" /> {isZh ? `已匹配 ${matchedReceipt.vendor} 订单` : `Matched ${matchedReceipt.vendor} Order`} {matchedReceipt.order_id ? `#${matchedReceipt.order_id}` : ''}
               </span>
               {matchedReceipt.is_split ? (
-                <span className="badge badge-emerald">Split ✓</span>
+                <span className="badge badge-emerald">{tr('Split ✓', '已拆分 ✓')}</span>
               ) : matchedReceipt.items.length >= 2 ? (
                 <button
                   type="button"
@@ -439,7 +441,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
                     }
                   }}
                 >
-                  <Split size={12} /> Auto-Split ({matchedReceipt.items.length})
+                  <Split size={12} /> {tr('Auto-Split', '一键拆分')} ({matchedReceipt.items.length})
                 </button>
               ) : null}
             </div>
@@ -454,7 +456,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
         )}
 
         <div className="field">
-          <label htmlFor="tx-merchant">Merchant Name</label>
+          <label htmlFor="tx-merchant">{tr('Merchant Name', '商户名称')}</label>
           <input
             id="tx-merchant"
             className="input"
@@ -466,30 +468,30 @@ export const TxDetailDrawer: React.FC<Props> = ({
 
         <div className="form-grid-2">
           <div className="field">
-            <label htmlFor="tx-type">Transaction Type</label>
+            <label htmlFor="tx-type">{tr('Transaction Type', '交易类型')}</label>
             <select id="tx-type" className="select" value={txType} onChange={e => setTxType(e.target.value as Transaction['tx_type'])}>
-              <option value="regular">Regular Spending</option>
-              <option value="income">Income</option>
-              <option value="transfer">Internal Transfer</option>
-              <option value="investment">Investment Trade</option>
+              <option value="regular">{tr('Regular Spending', '消费支出')}</option>
+              <option value="income">{tr('Income', '收入')}</option>
+              <option value="transfer">{tr('Internal Transfer', '内部转账')}</option>
+              <option value="investment">{tr('Investment Trade', '投资交易')}</option>
             </select>
           </div>
           <div className="field">
-            <label htmlFor="tx-cat">Category</label>
+            <label htmlFor="tx-cat">{tr('Category', '分类')}</label>
             <select id="tx-cat" className="select" value={categoryId} onChange={e => setCategoryId(e.target.value)}>
               {categories.filter(c => !c.is_hidden || c.id === categoryId).map(c => (
-                <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>
+                <option key={c.id} value={c.id}>{c.emoji} {catName(c)}</option>
               ))}
             </select>
           </div>
         </div>
 
         <div className="field">
-          <label htmlFor="tx-tags">Tags (comma separated)</label>
+          <label htmlFor="tx-tags">{tr('Tags (comma separated)', '标签（逗号分隔）')}</label>
           <input
             id="tx-tags"
             className="input"
-            placeholder="e.g. ski-trip, reimbursable"
+            placeholder={tr('e.g. ski-trip, reimbursable', '如：滑雪、可报销')}
             value={tagsText}
             onChange={e => setTagsText(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleSave(); } }}
@@ -497,18 +499,18 @@ export const TxDetailDrawer: React.FC<Props> = ({
         </div>
 
         <div className="field">
-          <label htmlFor="tx-notes">Notes</label>
-          <textarea id="tx-notes" className="textarea" rows={2} placeholder="Add memo..." value={notes} onChange={e => setNotes(e.target.value)} />
+          <label htmlFor="tx-notes">{tr('Notes', '备注')}</label>
+          <textarea id="tx-notes" className="textarea" rows={2} placeholder={tr('Add memo...', '添加备注...')} value={notes} onChange={e => setNotes(e.target.value)} />
         </div>
 
         <div style={{ display: 'flex', gap: 16, padding: '4px 0' }}>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, cursor: 'pointer' }}>
             <input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />
-            Reviewed
+            {tr('Reviewed', '已审阅')}
           </label>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, cursor: 'pointer' }}>
             <input type="checkbox" checked={isRecurring} onChange={e => setIsRecurring(e.target.checked)} />
-            Recurring Bill
+            {tr('Recurring Bill', '固定账单')}
           </label>
         </div>
 
@@ -520,19 +522,19 @@ export const TxDetailDrawer: React.FC<Props> = ({
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={handleSave} disabled={saving}>
-            <Check size={14} /> Save Changes
+            <Check size={14} /> {tr('Save Changes', '保存修改')}
           </button>
-          <button type="button" className="btn" onClick={handleRule} disabled={saving} title="Always apply this merchant name & category to future syncs">
-            <Wand2 size={14} /> Save Rule
+          <button type="button" className="btn" onClick={handleRule} disabled={saving} title={tr('Always apply this merchant name & category to future syncs', '保存为自动规则，后续同步自动应用此商户名与分类')}>
+            <Wand2 size={14} /> {tr('Save Rule', '存为规则')}
           </button>
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           {splitParentId ? (
             <InlineConfirmButton
-              label="Unsplit"
-              ariaLabel={`Unsplit ${tx.merchant} and restore original transaction`}
-              confirmLabel="Confirm Unsplit?"
+              label={tr('Unsplit', '取消拆分')}
+              ariaLabel={isZh ? `取消拆分 ${tx.merchant} 并恢复原交易` : `Unsplit ${tx.merchant} and restore original transaction`}
+              confirmLabel={tr('Confirm Unsplit?', '确认还原？')}
               icon={<Split size={13} />}
               className="btn btn-sm"
               disabled={saving}
@@ -542,7 +544,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
                   await onSave({ id: splitParentId, excluded: false });
                   onClose();
                 } catch (err: any) {
-                  setFormErr(String(err?.message || err || 'Failed to unsplit transaction.'));
+                  setFormErr(String(err?.message || err || tr('Failed to unsplit transaction.', '取消拆分失败。')));
                 } finally {
                   setSaving(false);
                 }
@@ -550,17 +552,17 @@ export const TxDetailDrawer: React.FC<Props> = ({
             />
           ) : isExpense ? (
             <button type="button" className="btn btn-sm" onClick={() => setShowSplit(v => !v)}>
-              <Split size={13} /> {showSplit ? 'Cancel Split' : 'Split'}
+              <Split size={13} /> {showSplit ? tr('Cancel Split', '取消拆分') : tr('Split', '拆分')}
             </button>
           ) : null}
           {(isExpense || isInflowCandidate) && (
             <button type="button" className="btn btn-sm" onClick={() => setShowReimb(v => !v)}>
-              <Link2 size={13} /> {isExpense ? 'AA Reimburse' : 'Offset Expense'}
+              <Link2 size={13} /> {isExpense ? tr('AA Reimburse', 'AA 报销抵扣') : tr('Offset Expense', '抵扣消费')}
             </button>
           )}
           {canAskAgent && (
             <button type="button" className="btn btn-sm" onClick={() => onAskAgent(tx)}>
-              <Sparkles size={13} /> Ask AGY
+              <Sparkles size={13} /> {tr('Ask AGY', '问 AGY')}
             </button>
           )}
           {isExcluded ? (
@@ -575,19 +577,19 @@ export const TxDetailDrawer: React.FC<Props> = ({
                   await onSave({ id: tx.id, excluded: false });
                   onClose();
                 } catch (err: any) {
-                  setFormErr(String(err?.message || err || 'Failed to restore transaction.'));
+                  setFormErr(String(err?.message || err || tr('Failed to restore transaction.', '恢复交易失败。')));
                 } finally {
                   setSaving(false);
                 }
               }}
             >
-              Restore
+              {tr('Restore', '恢复')}
             </button>
           ) : (
             <InlineConfirmButton
-              label="Hide"
-              ariaLabel={`Hide ${tx.merchant}`}
-              confirmLabel="Confirm Hide?"
+              label={tr('Hide', '隐藏')}
+              ariaLabel={isZh ? `隐藏 ${tx.merchant}` : `Hide ${tx.merchant}`}
+              confirmLabel={tr('Confirm Hide?', '确认隐藏？')}
               icon={<Trash2 size={13} />}
               className="btn btn-sm text-rose"
               wrapStyle={{ marginLeft: 'auto' }}
@@ -608,7 +610,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
         {/* Linked Reimbursements Summary */}
         {linkedReimbs.length > 0 && (
           <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 11, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ fontSize: 12, fontWeight: 650 }}>Paired AA Reimbursements</div>
+            <div style={{ fontSize: 12, fontWeight: 650 }}>{tr('Paired AA Reimbursements', '已关联 AA 报销')}</div>
             {linkedReimbs.map(lr => (
               <div key={lr.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, gap: 6 }}>
                 <span style={{ minWidth: 0, wordBreak: 'break-word' }}>{lr.date} · {lr.merchant} (<strong className="text-emerald">-{fmtMoney(lr.amount)}</strong>)</span>
@@ -628,7 +630,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
                     }
                   }}
                 >
-                  <Unlink size={12} /> Unlink
+                  <Unlink size={12} /> {tr('Unlink', '取消关联')}
                 </button>
               </div>
             ))}
@@ -637,7 +639,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
 
         {tx.reimburses_tx_id && (
           <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 11, padding: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, gap: 6 }}>
-            <span style={{ minWidth: 0, wordBreak: 'break-all' }}>Paired to expense <code>{tx.reimburses_tx_id}</code></span>
+            <span style={{ minWidth: 0, wordBreak: 'break-all' }}>{tr('Paired to expense', '已抵扣消费')} <code>{tx.reimburses_tx_id}</code></span>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -654,7 +656,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
                 }
               }}
             >
-              <Unlink size={12} /> Unlink
+              <Unlink size={12} /> {tr('Unlink', '取消关联')}
             </button>
           </div>
         )}
@@ -663,23 +665,25 @@ export const TxDetailDrawer: React.FC<Props> = ({
         {showReimb && (
           <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 12, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ fontSize: 12.5, fontWeight: 650 }}>
-              {isExpense ? 'Link an incoming Venmo / Zelle / Refund (any month) to offset this expense' : 'Apply this inflow to offset an expense (any month)'}
+              {isExpense
+                ? tr('Link an incoming Venmo / Zelle / Refund (any month) to offset this expense', '关联任意月份的 Venmo / Zelle 收款或退款以抵扣此笔支出')
+                : tr('Apply this inflow to offset an expense (any month)', '将此笔入账用于抵扣任意月份的一笔支出')}
             </div>
             <input
               className="input"
               style={{ padding: '6px 9px', fontSize: 12.5 }}
-              placeholder="Search merchant, date (2026-11), or amount across all months..."
-              aria-label="Search pairing candidates"
+              placeholder={tr('Search merchant, date (2026-11), or amount across all months...', '跨月搜索商户名、日期 (2026-11) 或金额...')}
+              aria-label={tr('Search pairing candidates', '搜索可关联交易')}
               value={pairQuery}
               onChange={e => setPairQuery(e.target.value)}
             />
             <select
               className="select"
-              aria-label="Select transaction to pair"
+              aria-label={tr('Select transaction to pair', '选择要关联的交易')}
               value={selectedPairId}
               onChange={e => { setSelectedPairId(e.target.value); setPairErr(''); }}
             >
-              <option value="">Choose transaction ({pairCandidates.length} found)…</option>
+              <option value="">{isZh ? `选择交易（共找到 ${pairCandidates.length} 笔）…` : `Choose transaction (${pairCandidates.length} found)…`}</option>
               {pairCandidates.map(c => (
                 <option key={c.id} value={c.id}>
                   {c.date} · {c.merchant} · {fmtMoney(Math.abs(c.amount))} ({c.account_name})
@@ -687,14 +691,14 @@ export const TxDetailDrawer: React.FC<Props> = ({
               ))}
             </select>
             <div className="field">
-              <label htmlFor="pair-amt">Offset Amount ($) — leave blank for full amount</label>
+              <label htmlFor="pair-amt">{tr('Offset Amount ($) — leave blank for full amount', '抵扣金额 ($) — 留空表示全额抵扣')}</label>
               <input
                 id="pair-amt"
                 className="input tabular"
                 type="number"
                 step="0.01"
                 min="0.01"
-                placeholder="Full amount"
+                placeholder={tr('Full amount', '全额')}
                 value={pairAmt}
                 onChange={e => { setPairAmt(e.target.value); setPairErr(''); }}
               />
@@ -705,7 +709,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
               </div>
             )}
             <button type="button" className="btn btn-primary btn-sm" disabled={!selectedPairId || saving} onClick={handlePairSubmit}>
-              <Link2 size={13} /> Save AA Pairing
+              <Link2 size={13} /> {tr('Save AA Pairing', '保存报销关联')}
             </button>
           </div>
         )}
@@ -714,9 +718,11 @@ export const TxDetailDrawer: React.FC<Props> = ({
         {showSplit && (
           <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 12, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12.5, fontWeight: 650 }}>Split {fmtMoney(tx.amount)} across categories</span>
+              <span style={{ fontSize: 12.5, fontWeight: 650 }}>
+                {isZh ? `将 ${fmtMoney(tx.amount)} 拆分到多个分类` : `Split ${fmtMoney(tx.amount)} across categories`}
+              </span>
               <button type="button" className="btn btn-sm" onClick={handleAddSplitLeg} disabled={saving}>
-                <Plus size={12} /> Add Split
+                <Plus size={12} /> {tr('Add Split', '新增拆分页')}
               </button>
             </div>
             {splits.map((sp, i) => (
@@ -726,13 +732,13 @@ export const TxDetailDrawer: React.FC<Props> = ({
                   type="number"
                   step="0.01"
                   min="0.01"
-                  aria-label={`Split ${i + 1} amount`}
+                  aria-label={isZh ? `第 ${i + 1} 笔拆分金额` : `Split ${i + 1} amount`}
                   value={sp.amount}
                   onChange={e => handleSplitAmountChange(i, e.target.value)}
                 />
                 <select
                   className="select"
-                  aria-label={`Split ${i + 1} category`}
+                  aria-label={isZh ? `第 ${i + 1} 笔拆分分类` : `Split ${i + 1} category`}
                   value={sp.category_id}
                   onChange={e => {
                     const next = [...splits];
@@ -741,14 +747,14 @@ export const TxDetailDrawer: React.FC<Props> = ({
                   }}
                 >
                   {categories.filter(c => !c.is_hidden || c.id === sp.category_id).map(c => (
-                    <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>
+                    <option key={c.id} value={c.id}>{c.emoji} {catName(c)}</option>
                   ))}
                 </select>
                 {splits.length > 2 && (
                   <button
                     type="button"
                     className="icon-btn"
-                    aria-label={`Remove split ${i + 1}`}
+                    aria-label={isZh ? `移除第 ${i + 1} 项拆分` : `Remove split ${i + 1}`}
                     onClick={() => handleRemoveSplitLeg(i)}
                   >
                     <X size={13} />
@@ -757,12 +763,14 @@ export const TxDetailDrawer: React.FC<Props> = ({
               </div>
             ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }} className="tabular">
-              <span className="text-muted">Split total: <strong>{fmtMoney(splitStats.sum)}</strong> / {fmtMoney(tx.amount)}</span>
+              <span className="text-muted">{tr('Split total:', '拆分合计：')} <strong>{fmtMoney(splitStats.sum)}</strong> / {fmtMoney(tx.amount)}</span>
               {splitStats.balanced ? (
-                <span className="badge badge-emerald">Balanced ✓</span>
+                <span className="badge badge-emerald">{tr('Balanced ✓', '金额平衡 ✓')}</span>
               ) : (
                 <span className="badge badge-rose">
-                  {splitStats.diff > 0 ? `${fmtMoney(splitStats.diff)} remaining` : `${fmtMoney(Math.abs(splitStats.diff))} over`}
+                  {splitStats.diff > 0
+                    ? (isZh ? `还差 ${fmtMoney(splitStats.diff)}` : `${fmtMoney(splitStats.diff)} remaining`)
+                    : (isZh ? `超出 ${fmtMoney(Math.abs(splitStats.diff))}` : `${fmtMoney(Math.abs(splitStats.diff))} over`)}
                 </span>
               )}
             </div>
@@ -773,7 +781,7 @@ export const TxDetailDrawer: React.FC<Props> = ({
               onClick={handleSplitSubmit}
               disabled={saving || !splitStats.balanced}
             >
-              Apply Split ({splits.length} legs)
+              {isZh ? `确认拆分 (${splits.length} 笔)` : `Apply Split (${splits.length} legs)`}
             </button>
           </div>
         )}

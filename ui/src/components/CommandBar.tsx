@@ -1,7 +1,8 @@
 import React, { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { Send, Sparkles, X, Search, Tag, CheckCheck, Paperclip } from 'lucide-react';
 import type { CategoryBudget, TabId, Transaction } from '../types';
-import { fmtMoney, fmtMonthLabel, resolveDefaultCategoryId } from '../format';
+import { fmtMoney, resolveDefaultCategoryId } from '../format';
+import { useI18n } from '../i18n';
 import { HorizontalDragStrip } from './HorizontalDragStrip';
 
 interface Props {
@@ -35,6 +36,7 @@ export const CommandBar: React.FC<Props> = ({
   onBatchReview,
   onBatchRecategorize,
 }) => {
+  const { tr, isZh, catName, fmtMonth } = useI18n();
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [fixOpen, setFixOpen] = useState(false);
@@ -127,22 +129,36 @@ export const CommandBar: React.FC<Props> = ({
 
   const quickPrompts = [
     {
-      label: 'Sync YTD (Jan 1 → Now)',
+      label: tr('Sync YTD (Jan 1 → Now)', '同步全年账单 (年初至今)'),
       prompt: 'Sync and backfill my bank and credit card data from January 1 to today from ChatGPT.app Finances (inside the finance project) + Robinhood MCP, verify & deduplicate into SQLite, update Notion Finance Hub, and refresh my Copilot Money dashboard.',
     },
     {
-      label: 'Sync Latest',
+      label: tr('Sync Latest', '同步最新数据'),
       prompt: 'Sync my latest transactions and balances from ChatGPT.app Finances (inside the finance project) + Robinhood MCP + Notion Finance Hub, and refresh my Copilot Money dashboard.',
     },
     {
-      label: 'Clean Unreviewed',
+      label: tr('Clean Unreviewed', '清理待审交易'),
       prompt: 'Review my current unreviewed (To Review) transactions, identify unclear merchant descriptors, flag miscategorized items, and suggest clean categories and auto-rules.',
     },
     {
-      label: 'Analyze Pace',
-      prompt: `Analyze my ${fmtMonthLabel(month)} spending pace and over-budget categories, highlighting unusual large charges or duplicate subscriptions.`,
+      label: tr('Analyze Pace', '分析消费节奏'),
+      prompt: `Analyze my ${fmtMonth(month)} spending pace and over-budget categories, highlighting unusual large charges or duplicate subscriptions.`,
     },
   ];
+
+  const tabDisplay = (() => {
+    const map: Record<TabId, string> = {
+      dashboard: tr('Dashboard', '总览'),
+      cashflow: tr('Cash Flow', '现金流'),
+      transactions: tr('Transactions', '交易'),
+      categories: tr('Categories', '分类'),
+      recurrings: tr('Recurrings', '账单'),
+      investments: tr('Investments', '投资'),
+      goals: tr('Goals', '目标'),
+      accounts: tr('Accounts', '账户'),
+    };
+    return map[tab] || tab;
+  })();
 
   const handleLookupSelected = async () => {
     if (selectedTxs.length === 0 || sending) return;
@@ -157,7 +173,7 @@ export const CommandBar: React.FC<Props> = ({
   const visibleCategories = categories.filter(c => !c.is_hidden || c.id === targetCat);
 
   return (
-    <div ref={dockRef} className="cmd-dock" role="region" aria-label="Copilot AI Command Bar">
+    <div ref={dockRef} className="cmd-dock" role="region" aria-label={tr('Copilot AI Command Bar', 'Copilot AI 命令栏')}>
       <div className="cmd-inner">
         {/* Selected transactions or text-selection context bar */}
         {hasContext && (
@@ -168,7 +184,9 @@ export const CommandBar: React.FC<Props> = ({
                   <Paperclip size={11} />
                   {selectedTxs.length === 1
                     ? `${selectedTxs[0].merchant} · ${fmtMoney(selectedTxs[0].amount)}`
-                    : `${selectedTxs.length} selected (${fmtMoney(selectedTxs.reduce((a, t) => a + t.amount, 0))})`}
+                    : (isZh
+                      ? `已选 ${selectedTxs.length} 笔 (${fmtMoney(selectedTxs.reduce((a, t) => a + t.amount, 0))})`
+                      : `${selectedTxs.length} selected (${fmtMoney(selectedTxs.reduce((a, t) => a + t.amount, 0))})`)}
                 </span>
               )}
               {attachedText && (
@@ -177,7 +195,7 @@ export const CommandBar: React.FC<Props> = ({
                   <button
                     type="button"
                     className="pill-x"
-                    aria-label="Remove highlighted text"
+                    aria-label={tr('Remove highlighted text', '移除引用文本')}
                     disabled={sending}
                     onClick={onClearAttachedText}
                   >
@@ -187,7 +205,7 @@ export const CommandBar: React.FC<Props> = ({
               )}
               {isLiveChatConnected && (
                 <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  Synced to AGY chat context
+                  {tr('Synced to AGY chat context', '已同步至 AGY 对话上下文')}
                 </span>
               )}
             </div>
@@ -196,7 +214,7 @@ export const CommandBar: React.FC<Props> = ({
               {selectedTxs.length > 0 && (
                 <>
                   <button type="button" className="btn btn-sm" disabled={sending} onClick={handleLookupSelected}>
-                    <Search size={12} /> {isLiveChatConnected ? 'Lookup' : 'Copy Lookup'}
+                    <Search size={12} /> {isLiveChatConnected ? tr('Lookup', '查商户') : tr('Copy Lookup', '复制查询')}
                   </button>
                   <button
                     type="button"
@@ -205,7 +223,7 @@ export const CommandBar: React.FC<Props> = ({
                     disabled={sending}
                     onClick={() => setFixOpen(v => !v)}
                   >
-                    <Tag size={12} /> Categorize
+                    <Tag size={12} /> {tr('Categorize', '改分类')}
                   </button>
                   <button
                     type="button"
@@ -213,16 +231,16 @@ export const CommandBar: React.FC<Props> = ({
                     disabled={sending}
                     onClick={() => runBusy(() => onBatchReview(selectedTxs.map(t => t.id)))}
                   >
-                    <CheckCheck size={12} /> Mark Reviewed
+                    <CheckCheck size={12} /> {tr('Mark Reviewed', '标记已审')}
                   </button>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
                     disabled={sending}
                     onClick={onClearSelection}
-                    aria-label="Clear selected transactions"
+                    aria-label={tr('Clear selected transactions', '清空已选交易')}
                   >
-                    <X size={13} /> Clear
+                    <X size={13} /> {tr('Clear', '清空')}
                   </button>
                 </>
               )}
@@ -234,23 +252,23 @@ export const CommandBar: React.FC<Props> = ({
         {fixOpen && selectedTxs.length > 0 && (
           <div className="cmd-fix-row">
             <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
-              Move {selectedTxs.length} item{selectedTxs.length > 1 ? 's' : ''} to:
+              {isZh ? `将已选 ${selectedTxs.length} 笔移至：` : `Move ${selectedTxs.length} item${selectedTxs.length > 1 ? 's' : ''} to:`}
             </span>
             <select
               className="select"
               style={{ padding: '5px 9px', fontSize: 12.5 }}
-              aria-label="Select replacement category"
+              aria-label={tr('Select replacement category', '选择目标分类')}
               value={targetCat}
               disabled={sending}
               onChange={(e) => setTargetCat(e.target.value)}
             >
               {visibleCategories.map(c => (
-                <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>
+                <option key={c.id} value={c.id}>{c.emoji} {catName(c)}</option>
               ))}
             </select>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-secondary)', cursor: 'pointer' }}>
               <input type="checkbox" checked={saveRule} disabled={sending} onChange={e => setSaveRule(e.target.checked)} />
-              Save auto-rule
+              {tr('Save auto-rule', '保存自动规则')}
             </label>
             <button
               type="button"
@@ -262,7 +280,7 @@ export const CommandBar: React.FC<Props> = ({
                 setFixOpen(false);
               })}
             >
-              Apply Now
+              {tr('Apply Now', '立即应用')}
             </button>
           </div>
         )}
@@ -272,7 +290,7 @@ export const CommandBar: React.FC<Props> = ({
           <HorizontalDragStrip
             className="cmd-chips-wrap"
             scrollClassName="cmd-chips"
-            ariaLabel="Quick AI prompts"
+            ariaLabel={tr('Quick AI prompts', '快捷 AI 指令')}
           >
             {quickPrompts.map(qp => (
               <button
@@ -294,14 +312,14 @@ export const CommandBar: React.FC<Props> = ({
           <input
             ref={inputRef}
             className="cmd-input"
-            aria-label="Ask Copilot Money AGY assistant"
+            aria-label={tr('Ask Copilot Money AGY assistant', '向 Copilot Money AGY 助手提问')}
             disabled={sending}
             placeholder={
               selectedTxs.length > 0
-                ? 'Ask about selected items (e.g. identify merchant, move category & add rule)...'
+                ? tr('Ask about selected items (e.g. identify merchant, move category & add rule)...', '就已选交易提问（如识别商户、修改分类并添加规则）...')
                 : attachedText
-                  ? `Ask about "${attachedText.slice(0, 24)}"...`
-                  : `Ask AGY anything (e.g. sync latest data, check unusual spend) · ${tab}`
+                  ? (isZh ? `就「${attachedText.slice(0, 24)}」提问...` : `Ask about "${attachedText.slice(0, 24)}"...`)
+                  : (isZh ? `向 AGY 提问（如同步最新账单、排查异常大额消费）· ${tabDisplay}` : `Ask AGY anything (e.g. sync latest data, check unusual spend) · ${tabDisplay}`)
             }
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -317,9 +335,9 @@ export const CommandBar: React.FC<Props> = ({
             className="btn btn-primary btn-sm"
             disabled={!input.trim() || sending}
             onClick={() => handleSubmit()}
-            title={isLiveChatConnected ? 'Send directly to AGY chat' : 'Copy prompt (open in Side Pane "+" for 1-click live chat)'}
+            title={isLiveChatConnected ? tr('Send directly to AGY chat', '直接发送至 AGY 对话') : tr('Copy prompt (open in Side Pane "+" for 1-click live chat)', '复制提问词（在侧栏「+」打开即可一键对话）')}
           >
-            <Send size={13} /> {isLiveChatConnected ? 'Send' : 'Copy Prompt'}
+            <Send size={13} /> {isLiveChatConnected ? tr('Send', '发送') : tr('Copy Prompt', '复制提问')}
           </button>
         </div>
       </div>

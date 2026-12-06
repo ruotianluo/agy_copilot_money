@@ -46,7 +46,8 @@ import type {
   TabId,
   Transaction,
 } from './types';
-import { fmtMoney, fmtLiability, fmtMonthLabel, fmtShortDate, fmtAccountLabel } from './format';
+import { fmtMoney, fmtLiability, fmtAccountLabel } from './format';
+import { useI18n } from './i18n';
 import { SpendingPaceChart } from './components/SpendingPaceChart';
 import { NetWorthCard } from './components/NetWorthCard';
 import { TxDetailDrawer } from './components/TxDetailDrawer';
@@ -83,6 +84,7 @@ interface ServerTxState {
 }
 
 export default function App() {
+  const { lang, isZh, toggleLang, tr, catName, groupName, txTypeLabel, freqLabel, statusLabel, fmtMonth, fmtDate } = useI18n();
   const [state, setState] = useState<DashboardState | null>(null);
   const [caps, setCaps] = useState<HostCaps>({
     isMcpApp: false,
@@ -336,7 +338,7 @@ export default function App() {
       if (!mounted) return;
       const msg = String(err?.message || err);
       setInitError(msg);
-      showToast(`Load error: ${msg}`);
+      showToast(tr(`Load error: ${msg}`, `加载失败：${msg}`));
       setLoading(false);
     });
     return () => {
@@ -403,7 +405,7 @@ export default function App() {
       if (successMsg) showToast(successMsg);
       return next;
     } catch (e: any) {
-      showToast(`Error: ${e?.message || e}`);
+      showToast(tr(`Error: ${e?.message || e}`, `错误：${e?.message || e}`));
       throw e;
     } finally {
       endPending();
@@ -453,7 +455,7 @@ export default function App() {
         setAppliedCustomEnd(prevAppliedEnd);
         setShowCustomRange(prevShowCustom);
       }
-      showToast(`Error: ${e?.message || e}`);
+      showToast(tr(`Error: ${e?.message || e}`, `错误：${e?.message || e}`));
     } finally {
       endPending();
     }
@@ -471,7 +473,7 @@ export default function App() {
       const res = await bridge.askAgent(prompt);
       showToast(res.detail);
     } catch (e: any) {
-      showToast(`Error: ${e?.message || e}`);
+      showToast(tr(`Error: ${e?.message || e}`, `错误：${e?.message || e}`));
     }
   };
 
@@ -509,13 +511,18 @@ export default function App() {
         }
       }
       const notes: string[] = [];
-      if (res?.saved_path) notes.push(`saved to ${res.saved_path}`);
+      if (res?.saved_path) notes.push(tr(`saved to ${res.saved_path}`, `已保存至 ${res.saved_path}`));
       else if (downloaded && res?.filename) notes.push(res.filename);
-      if (res?.csv_truncated) notes.push('preview truncated — full CSV on disk');
-      if (copied) notes.push('copied to clipboard');
-      showToast(`Exported ${res?.row_count ?? 0} rows${notes.length ? ` (${notes.join(' · ')})` : ''}`);
+      if (res?.csv_truncated) notes.push(tr('preview truncated — full CSV on disk', '预览已截断，完整 CSV 已保存至磁盘'));
+      if (copied) notes.push(tr('copied to clipboard', '已复制到剪贴板'));
+      showToast(
+        tr(
+          `Exported ${res?.row_count ?? 0} rows${notes.length ? ` (${notes.join(' · ')})` : ''}`,
+          `已导出 ${res?.row_count ?? 0} 条记录${notes.length ? `（${notes.join(' · ')}）` : ''}`
+        )
+      );
     } catch (e: any) {
-      showToast(`CSV export error: ${e?.message || e}`);
+      showToast(tr(`CSV export error: ${e?.message || e}`, `CSV 导出失败：${e?.message || e}`));
     } finally {
       endPending();
     }
@@ -785,7 +792,7 @@ export default function App() {
         })
         .catch((e: any) => {
           if (seq === txQuerySeqRef.current && needsServerTxQuery) {
-            showToast(`Search error: ${e?.message || e}`);
+            showToast(tr(`Search error: ${e?.message || e}`, `搜索失败：${e?.message || e}`));
           }
         })
         .finally(() => {
@@ -819,11 +826,12 @@ export default function App() {
         (t.date || '').toLowerCase().includes(q) ||
         (t.notes || '').toLowerCase().includes(q) ||
         (t.category?.name || '').toLowerCase().includes(q) ||
+        catName(t.category || t.category_id).toLowerCase().includes(q) ||
         (t.tags || []).some(tg => tg.toLowerCase().includes(q))
       );
     }
     return list;
-  }, [state, txTypeFilter, catFilter, acctFilter, tagFilter, search]);
+  }, [state, txTypeFilter, catFilter, acctFilter, tagFilter, search, lang]);
 
   const useServerTxResults = Boolean(serverTxData && serverTxData.key === txQueryKey);
   const displayedTxs = useServerTxResults
@@ -888,7 +896,7 @@ export default function App() {
         hasMore: res.has_more && merged.length < res.total_count,
       });
     } catch (e: any) {
-      showToast(`Load more error: ${e?.message || e}`);
+      showToast(tr(`Load more error: ${e?.message || e}`, `加载更多失败：${e?.message || e}`));
     } finally {
       setTxLoadingMore(false);
     }
@@ -1052,7 +1060,7 @@ export default function App() {
         );
         setTxQueryNonce(n => n + 1);
       }
-      showToast(`Error: ${e?.message || e}`);
+      showToast(tr(`Error: ${e?.message || e}`, `错误：${e?.message || e}`));
     } finally {
       endPending();
       setTxPending(tx.id, false);
@@ -1129,7 +1137,7 @@ export default function App() {
         lastRefreshAtRef.current = Date.now();
         if (serverTxDataRef.current) setTxQueryNonce(n => n + 1);
       }
-      showToast(`Moved ${target.merchant} → ${cat.name}`);
+      showToast(tr(`Moved ${target.merchant} → ${cat.name}`, `已将 ${target.merchant} 归类至 ${catName(cat)}`));
     } catch (e: any) {
       setState(cur => {
         if (!cur) return cur;
@@ -1162,7 +1170,7 @@ export default function App() {
         );
         setTxQueryNonce(n => n + 1);
       }
-      showToast(`Error: ${e?.message || e}`);
+      showToast(tr(`Error: ${e?.message || e}`, `错误：${e?.message || e}`));
     } finally {
       endPending();
       setTxPending(target.id, false);
@@ -1210,7 +1218,7 @@ export default function App() {
         lastRefreshAtRef.current = Date.now();
         setTxQueryNonce(n => n + 1);
       }
-      showToast(`Restored ${tx.merchant}`);
+      showToast(tr(`Restored ${tx.merchant}`, `已恢复 ${tx.merchant}`));
     } catch (e: any) {
       setState(cur =>
         cur
@@ -1224,7 +1232,7 @@ export default function App() {
           : cur
       );
       setTxQueryNonce(n => n + 1);
-      showToast(`Error: ${e?.message || e}`);
+      showToast(tr(`Error: ${e?.message || e}`, `错误：${e?.message || e}`));
     } finally {
       endPending();
       setTxPending(tx.id, false);
@@ -1257,7 +1265,12 @@ export default function App() {
         setState(next);
         lastRefreshAtRef.current = Date.now();
       }
-      showToast(`Rollover ${enabled ? 'enabled' : 'disabled'} for ${cat.name}`);
+      showToast(
+        tr(
+          `Rollover ${enabled ? 'enabled' : 'disabled'} for ${cat.name}`,
+          `已为「${catName(cat)}」${enabled ? '开启' : '关闭'}结转`
+        )
+      );
     } catch (e: any) {
       setState(cur =>
         cur
@@ -1269,7 +1282,7 @@ export default function App() {
             }
           : cur
       );
-      showToast(`Error: ${e?.message || e}`);
+      showToast(tr(`Error: ${e?.message || e}`, `错误：${e?.message || e}`));
     } finally {
       endPending();
     }
@@ -1280,7 +1293,7 @@ export default function App() {
     if (!state) return;
     const parsed = Number(rawValue);
     if (!Number.isFinite(parsed) || parsed < 0) {
-      showToast('Enter a valid non-negative budget amount');
+      showToast(tr('Enter a valid non-negative budget amount', '请输入有效的非负预算金额'));
       return;
     }
     setEditingBudgetId(null);
@@ -1333,7 +1346,7 @@ export default function App() {
         setState(next);
         lastRefreshAtRef.current = Date.now();
       }
-      showToast(`Updated ${cat.name} budget`);
+      showToast(tr(`Updated ${cat.name} budget`, `已更新「${catName(cat)}」预算`));
     } catch (e: any) {
       setState(cur =>
         cur
@@ -1345,7 +1358,7 @@ export default function App() {
             }
           : cur
       );
-      showToast(`Error: ${e?.message || e}`);
+      showToast(tr(`Error: ${e?.message || e}`, `错误：${e?.message || e}`));
     } finally {
       endPending();
     }
@@ -1447,7 +1460,13 @@ export default function App() {
         const tx = activeNavList[currentIdx >= 0 ? currentIdx : 0];
         if (!tx || tx.excluded) return;
         e.preventDefault();
-        handleReview(tx, !tx.reviewed, tx.reviewed ? `Unmarked ${tx.merchant}` : `Reviewed ${tx.merchant}`);
+        handleReview(
+          tx,
+          !tx.reviewed,
+          tx.reviewed
+            ? tr(`Unmarked ${tx.merchant}`, `已取消审核 ${tx.merchant}`)
+            : tr(`Reviewed ${tx.merchant}`, `已审核 ${tx.merchant}`)
+        );
       } else if (k === 'c') {
         const tx = activeNavList[currentIdx >= 0 ? currentIdx : 0];
         if (!tx) return;
@@ -1483,7 +1502,7 @@ export default function App() {
     tab, activeNavList, focusedTxId, editingBudgetId, quickCatTx, shortcutsOpen, selectedTxId,
     importOpen, addTxOpen, receiptModalOpen, insightsOpen, tagsReportOpen,
     catModalOpen, ruleModalOpen, acctModalOpen, historyAcct, trendCat,
-    month, appliedCustomStart, appliedCustomEnd, state, pendingTxIds, txTypeFilter,
+    month, appliedCustomStart, appliedCustomEnd, state, pendingTxIds, txTypeFilter, lang,
   ]);
 
   // Grouped Categories for Collapsible Category Groups (Item #2)
@@ -1509,7 +1528,9 @@ export default function App() {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, height: '100vh', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center', color: 'var(--text-secondary)' }}>
         <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-          {initError ? 'Copilot Money failed to load' : 'Loading Copilot Money ledger...'}
+          {initError
+            ? tr('Copilot Money failed to load', 'Copilot Money 加载失败')
+            : tr('Loading Copilot Money ledger...', '正在加载 Copilot Money 本地账本...')}
         </div>
         {initError && (
           <>
@@ -1542,7 +1563,7 @@ export default function App() {
                   });
               }}
             >
-              Retry Load
+              {tr('Retry Load', '重新加载')}
             </button>
           </>
         )}
@@ -1577,14 +1598,14 @@ export default function App() {
   })();
 
   const navItems: { id: TabId; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={16} /> },
-    { id: 'cashflow', label: 'Cash Flow', icon: <TrendingUp size={16} /> },
-    { id: 'transactions', label: 'Transactions', icon: <ArrowLeftRight size={16} />, badge: s.to_review_count > 0 ? s.to_review_count : undefined },
-    { id: 'categories', label: 'Categories', icon: <PieChart size={16} /> },
-    { id: 'recurrings', label: 'Recurrings', icon: <Repeat size={16} /> },
-    { id: 'investments', label: 'Investments', icon: <LineChart size={16} /> },
-    { id: 'goals', label: 'Goals', icon: <Target size={16} />, badge: state.goals.length > 0 ? state.goals.length : undefined },
-    { id: 'accounts', label: 'Accounts', icon: <Landmark size={16} /> },
+    { id: 'dashboard', label: tr('Dashboard', '总览'), icon: <LayoutDashboard size={16} /> },
+    { id: 'cashflow', label: tr('Cash Flow', '现金流'), icon: <TrendingUp size={16} /> },
+    { id: 'transactions', label: tr('Transactions', '交易明细'), icon: <ArrowLeftRight size={16} />, badge: s.to_review_count > 0 ? s.to_review_count : undefined },
+    { id: 'categories', label: tr('Categories', '分类预算'), icon: <PieChart size={16} /> },
+    { id: 'recurrings', label: tr('Recurrings', '周期账单'), icon: <Repeat size={16} /> },
+    { id: 'investments', label: tr('Investments', '投资组合'), icon: <LineChart size={16} /> },
+    { id: 'goals', label: tr('Goals', '储蓄目标'), icon: <Target size={16} />, badge: state.goals.length > 0 ? state.goals.length : undefined },
+    { id: 'accounts', label: tr('Accounts', '账户净值'), icon: <Landmark size={16} /> },
   ];
 
   // Dynamic topbar period pills (exclude top-2 shortcut months from More months… dropdown)
@@ -1613,17 +1634,17 @@ export default function App() {
   };
 
   const accountGroupDefs: { key: AccountGroup; label: string; isLiab: boolean; colorClass: string }[] = [
-    { key: 'cash', label: 'Cash (Checking & Savings)', isLiab: false, colorClass: 'text-emerald' },
-    { key: 'investments', label: 'Investments & Retirement', isLiab: false, colorClass: 'text-sky' },
-    { key: 'real_estate', label: 'Real Estate (Manual Assets)', isLiab: false, colorClass: 'text-amber' },
-    { key: 'vehicles', label: 'Vehicles (Manual Assets)', isLiab: false, colorClass: 'text-amber' },
-    { key: 'other_assets', label: 'Other Assets', isLiab: false, colorClass: 'text-amber' },
-    { key: 'credit', label: 'Credit Cards', isLiab: true, colorClass: 'text-rose' },
-    { key: 'loans', label: 'Loans & Mortgages', isLiab: true, colorClass: 'text-rose' },
+    { key: 'cash', label: tr('Cash (Checking & Savings)', '现金账户（支票与储蓄）'), isLiab: false, colorClass: 'text-emerald' },
+    { key: 'investments', label: tr('Investments & Retirement', '投资与退休账户'), isLiab: false, colorClass: 'text-sky' },
+    { key: 'real_estate', label: tr('Real Estate (Manual Assets)', '房产资产（手动）'), isLiab: false, colorClass: 'text-amber' },
+    { key: 'vehicles', label: tr('Vehicles (Manual Assets)', '车辆资产（手动）'), isLiab: false, colorClass: 'text-amber' },
+    { key: 'other_assets', label: tr('Other Assets', '其他资产'), isLiab: false, colorClass: 'text-amber' },
+    { key: 'credit', label: tr('Credit Cards', '信用卡'), isLiab: true, colorClass: 'text-rose' },
+    { key: 'loans', label: tr('Loans & Mortgages', '贷款与房贷'), isLiab: true, colorClass: 'text-rose' },
   ];
 
   const subtitlePeriodPrefix = isPeriodScopedTab
-    ? `${fmtMonthLabel(tab === 'recurrings' ? state.pace_month : month, state.custom_start, state.custom_end)} · `
+    ? `${fmtMonth(tab === 'recurrings' ? state.pace_month : month, state.custom_start, state.custom_end)} · `
     : '';
 
   const activePeriodRefreshHint =
@@ -1636,12 +1657,12 @@ export default function App() {
   return (
     <div className="shell">
       {/* Desktop Sidebar */}
-      <aside className="sidebar" aria-label="Primary Navigation">
+      <aside className="sidebar" aria-label={tr('Primary Navigation', '主导航')}>
         <div className="brand">
           <div className="brand-mark">C</div>
           <div>
             <div className="brand-title">Copilot Money</div>
-            <div className="brand-sub">AGY Local Ledger v2.0</div>
+            <div className="brand-sub">{tr('AGY Local Ledger v2.0', 'AGY 本地账本 v2.0')}</div>
           </div>
         </div>
 
@@ -1669,7 +1690,7 @@ export default function App() {
             onClick={() => { setInsightsInitialTab('alerts'); setInsightsOpen(true); }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Bell size={13} /> Alerts &amp; Digest
+              <Bell size={13} /> {tr('Alerts & Digest', '提醒与简报')}
             </span>
             {activeAlerts.length > 0 && <span className="badge badge-rose tabular">{activeAlerts.length}</span>}
           </button>
@@ -1683,20 +1704,30 @@ export default function App() {
                 askAgent(`Sync my latest finances from ChatGPT.app Finances (move chat into the finance project) + Robinhood Trading MCP + Gmail receipts, refresh my Notion Finance Hub, and update my Copilot Money dashboard via ${activePeriodRefreshHint}.`)
               }
             >
-              <RefreshCw size={13} /> Sync Now (E2E)
+              <RefreshCw size={13} /> {tr('Sync Now (E2E)', '立即同步 (E2E)')}
             </button>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 6 }}>
             <button type="button" className="btn btn-sm" onClick={() => setImportOpen(true)}>
-              <Upload size={13} /> Import
+              <Upload size={13} /> {tr('Import', '导入')}
+            </button>
+            <button
+              type="button"
+              className="icon-btn lang-btn"
+              data-lang={lang}
+              onClick={toggleLang}
+              aria-label={isZh ? 'Switch to English' : '切换为中文'}
+              title={isZh ? 'Switch to English' : '切换为中文'}
+            >
+              {isZh ? 'EN' : '中文'}
             </button>
             <button
               type="button"
               className="icon-btn"
               onClick={toggleTheme}
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
+              aria-label={theme === 'dark' ? tr('Switch to light theme', '切换为浅色主题') : tr('Switch to dark theme', '切换为深色主题')}
+              title={theme === 'dark' ? tr('Switch to Light theme', '切换为浅色模式') : tr('Switch to Dark theme', '切换为深色模式')}
             >
               {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
             </button>
@@ -1709,11 +1740,11 @@ export default function App() {
               style={{ width: '100%', justifyContent: 'flex-start' }}
               onClick={() => { bridge.openExternal(s.notion_hub!.url); }}
             >
-              <ExternalLink size={13} /> Notion Finance Hub
+              <ExternalLink size={13} /> {tr('Notion Finance Hub', 'Notion 财务中心')}
             </button>
           )}
           <div className="sync-meta" title={`Host caps: ${caps.rawKeys.join(', ') || 'none'}`}>
-            v2.0 · {state.as_of} · {caps.canMessage ? 'Live Chat' : caps.isMcpApp ? 'Global' : 'Preview'} · {s.account_count} accts
+            v2.0 · {state.as_of} · {caps.canMessage ? tr('Live Chat', '实时对话') : caps.isMcpApp ? tr('Global', '全局视图') : tr('Preview', '本地预览')} · {isZh ? `${s.account_count} 个账户` : `${s.account_count} accts`}
           </div>
         </div>
       </aside>
@@ -1725,7 +1756,7 @@ export default function App() {
           as="nav"
           className="mobile-nav-wrap"
           scrollClassName="mobile-nav"
-          ariaLabel="Compact Navigation"
+          ariaLabel={tr('Compact Navigation', '紧凑导航')}
           activeKey={tab}
         >
           {navItems.map(item => (
@@ -1747,19 +1778,23 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-title-group">
             <h1 className="page-title">
-              {tab === 'dashboard' && 'Dashboard'}
-              {tab === 'cashflow' && 'Cash Flow & Savings Rate'}
-              {tab === 'transactions' && 'Transactions'}
-              {tab === 'categories' && 'Categories, Budgets & Rules'}
-              {tab === 'recurrings' && 'Recurrings & Bill Calendar'}
-              {tab === 'investments' && 'Investments Panorama'}
-              {tab === 'goals' && 'Savings Goals'}
-              {tab === 'accounts' && 'Accounts & Net Worth'}
+              {tab === 'dashboard' && tr('Dashboard', '财务总览')}
+              {tab === 'cashflow' && tr('Cash Flow & Savings Rate', '现金流与储蓄率')}
+              {tab === 'transactions' && tr('Transactions', '交易明细')}
+              {tab === 'categories' && tr('Categories, Budgets & Rules', '分类、预算与规则')}
+              {tab === 'recurrings' && tr('Recurrings & Bill Calendar', '周期账单与日历')}
+              {tab === 'investments' && tr('Investments Panorama', '投资组合全景')}
+              {tab === 'goals' && tr('Savings Goals', '储蓄目标')}
+              {tab === 'accounts' && tr('Accounts & Net Worth', '账户与净资产')}
             </h1>
             <span className="page-subtitle">
-              {subtitlePeriodPrefix}As of {state.as_of} ·{' '}
+              {subtitlePeriodPrefix}{tr('As of', '截至')} {state.as_of} ·{' '}
               <span className={caps.canMessage ? 'text-emerald' : 'text-amber'}>
-                {caps.canMessage ? 'v2.0 Live Chat' : caps.isMcpApp ? 'v2.0 Global View' : 'v2.0 Local Preview'}
+                {caps.canMessage
+                  ? tr('v2.0 Live Chat', 'v2.0 实时对话')
+                  : caps.isMcpApp
+                    ? tr('v2.0 Global View', 'v2.0 全局视图')
+                    : tr('v2.0 Local Preview', 'v2.0 本地预览')}
               </span>
             </span>
           </div>
@@ -1767,7 +1802,7 @@ export default function App() {
           <div className="topbar-actions">
             {isPeriodScopedTab && (
               <>
-                <div className="month-pills" role="group" aria-label="Select time period">
+                <div className="month-pills" role="group" aria-label={tr('Select time period', '选择时间范围')}>
                   {periodChoices.map(p => (
                     <button
                       key={p}
@@ -1776,7 +1811,7 @@ export default function App() {
                       aria-pressed={month === p}
                       onClick={() => switchMonth(p)}
                     >
-                      {fmtMonthLabel(p)}
+                      {fmtMonth(p)}
                     </button>
                   ))}
                   <button
@@ -1794,9 +1829,9 @@ export default function App() {
                         return nextOpen;
                       });
                     }}
-                    title="Custom date range"
+                    title={tr('Custom date range', '自定义日期范围')}
                   >
-                    <CalendarRange size={12} style={{ verticalAlign: -1 }} /> Custom
+                    <CalendarRange size={12} style={{ verticalAlign: -1 }} /> {tr('Custom', '自定义')}
                   </button>
                 </div>
 
@@ -1804,13 +1839,13 @@ export default function App() {
                   <select
                     className="select"
                     style={{ padding: '5px 9px', fontSize: 12 }}
-                    aria-label="Jump to historical month"
+                    aria-label={tr('Jump to historical month', '跳转至历史月份')}
                     value={olderMonths.includes(month) ? month : ''}
                     onChange={(e) => { if (e.target.value) switchMonth(e.target.value); }}
                   >
-                    <option value="">More months…</option>
+                    <option value="">{tr('More months…', '更多月份…')}</option>
                     {olderMonths.map(m => (
-                      <option key={m} value={m}>{fmtMonthLabel(m)}</option>
+                      <option key={m} value={m}>{fmtMonth(m)}</option>
                     ))}
                   </select>
                 )}
@@ -1821,8 +1856,8 @@ export default function App() {
               type="button"
               className="icon-btn"
               onClick={() => setImportOpen(true)}
-              aria-label="Import finance data"
-              title="Import JSON / CSV"
+              aria-label={tr('Import finance data', '导入财务数据')}
+              title={tr('Import JSON / CSV', '导入 JSON / CSV')}
             >
               <Upload size={14} />
             </button>
@@ -1832,8 +1867,8 @@ export default function App() {
                 type="button"
                 className="icon-btn"
                 onClick={() => { bridge.openExternal(s.notion_hub!.url); }}
-                aria-label="Open Notion Finance Hub"
-                title="Open Notion Finance Hub"
+                aria-label={tr('Open Notion Finance Hub', '打开 Notion 财务中心')}
+                title={tr('Open Notion Finance Hub', '打开 Notion 财务中心')}
               >
                 <ExternalLink size={14} />
               </button>
@@ -1843,8 +1878,8 @@ export default function App() {
               type="button"
               className="icon-btn"
               onClick={() => { setInsightsInitialTab('alerts'); setInsightsOpen(true); }}
-              aria-label="Open alerts and digest"
-              title={`Alerts & Digest (${activeAlerts.length} active)`}
+              aria-label={tr('Open alerts and digest', '打开提醒与简报')}
+              title={tr(`Alerts & Digest (${activeAlerts.length} active)`, `提醒与简报（${activeAlerts.length} 条未读）`)}
               style={{ position: 'relative' }}
             >
               <Bell size={14} />
@@ -1853,10 +1888,21 @@ export default function App() {
 
             <button
               type="button"
+              className="icon-btn lang-btn"
+              data-lang={lang}
+              onClick={toggleLang}
+              aria-label={isZh ? 'Switch to English' : '切换为中文'}
+              title={isZh ? 'Switch to English' : '切换为中文'}
+            >
+              {isZh ? 'EN' : '中文'}
+            </button>
+
+            <button
+              type="button"
               className="icon-btn"
               onClick={toggleTheme}
-              aria-label="Toggle Light or Dark theme"
-              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
+              aria-label={tr('Toggle Light or Dark theme', '切换浅色或深色主题')}
+              title={theme === 'dark' ? tr('Switch to Light mode', '切换为浅色模式') : tr('Switch to Dark mode', '切换为深色模式')}
             >
               {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
             </button>
@@ -1865,8 +1911,8 @@ export default function App() {
               type="button"
               className="icon-btn"
               onClick={() => setShortcutsOpen(true)}
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
+              aria-label={tr('Keyboard shortcuts', '键盘快捷键')}
+              title={tr('Keyboard shortcuts (?)', '键盘快捷键 (?)')}
             >
               <Keyboard size={14} />
             </button>
@@ -1874,10 +1920,10 @@ export default function App() {
             <button
               type="button"
               className="icon-btn"
-              onClick={() => safeRunTool('app_get_state', {}, 'Refreshed from SQLite')}
+              onClick={() => safeRunTool('app_get_state', {}, tr('Refreshed from SQLite', '已从 SQLite 刷新'))}
               disabled={busy}
-              aria-label="Refresh ledger"
-              title="Refresh from SQLite"
+              aria-label={tr('Refresh ledger', '刷新账本')}
+              title={tr('Refresh from SQLite', '从 SQLite 刷新')}
             >
               <RefreshCw size={14} className={busy ? 'spin' : ''} />
             </button>
@@ -1887,11 +1933,11 @@ export default function App() {
         {/* Custom Date Range Picker Bar */}
         {isPeriodScopedTab && showCustomRange && (
           <div className="card" style={{ marginBottom: 14, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 12.5, fontWeight: 650 }}>Custom Date Range:</span>
+            <span style={{ fontSize: 12.5, fontWeight: 650 }}>{tr('Custom Date Range:', '自定义日期范围：')}</span>
             <input
               className="input"
               type="date"
-              aria-label="Start date"
+              aria-label={tr('Start date', '开始日期')}
               style={{ width: 146, padding: '5px 8px' }}
               value={draftCustomStart}
               onChange={e => setDraftCustomStart(e.target.value)}
@@ -1900,7 +1946,7 @@ export default function App() {
             <input
               className="input"
               type="date"
-              aria-label="End date"
+              aria-label={tr('End date', '结束日期')}
               style={{ width: 146, padding: '5px 8px' }}
               value={draftCustomEnd}
               onChange={e => setDraftCustomEnd(e.target.value)}
@@ -1911,9 +1957,9 @@ export default function App() {
               disabled={!draftCustomStart || !draftCustomEnd || draftCustomStart > draftCustomEnd}
               onClick={() => switchMonth('custom', draftCustomStart, draftCustomEnd)}
             >
-              Apply Range
+              {tr('Apply Range', '应用范围')}
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowCustomRange(false)}>Close</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowCustomRange(false)}>{tr('Close', '关闭')}</button>
           </div>
         )}
 
@@ -1939,16 +1985,20 @@ export default function App() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, minWidth: 0 }}>
                   <AlertTriangle size={15} className="text-amber" style={{ flexShrink: 0 }} />
                   <span>
-                    <strong>{activeAlerts.length} proactive alert{activeAlerts.length > 1 ? 's' : ''}</strong>:{' '}
+                    <strong>
+                      {isZh
+                        ? `${activeAlerts.length} 条智能提醒`
+                        : `${activeAlerts.length} proactive alert${activeAlerts.length > 1 ? 's' : ''}`}
+                    </strong>:{' '}
                     {activeAlerts[0].title} — {activeAlerts[0].detail}
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button type="button" className="btn btn-sm" onClick={() => { setInsightsInitialTab('alerts'); setInsightsOpen(true); }}>
-                    View All ({activeAlerts.length})
+                    {tr(`View All (${activeAlerts.length})`, `查看全部 (${activeAlerts.length})`)}
                   </button>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setInsightsInitialTab('digest'); setInsightsOpen(true); }}>
-                    Digest
+                    {tr('Digest', '简报')}
                   </button>
                 </div>
               </div>
@@ -1956,34 +2006,46 @@ export default function App() {
 
             <section className="kpi-strip">
               <div className="kpi-card">
-                <div className="kpi-label">Spent ({fmtMonthLabel(month, state.custom_start, state.custom_end)})</div>
+                <div className="kpi-label">
+                  {tr(`Spent (${fmtMonth(month, state.custom_start, state.custom_end)})`, `支出（${fmtMonth(month, state.custom_start, state.custom_end)}）`)}
+                </div>
                 <div className="kpi-value tabular">{fmtMoney(s.total_spent)}</div>
                 <div className="kpi-sub">
-                  Excludes {fmtMoney(s.transfer_volume, true)} transfers
-                  {s.excluded_category_spent > 0 ? ` · ${fmtMoney(s.excluded_category_spent, true)} excl.` : ''}
+                  {isZh
+                    ? `不含 ${fmtMoney(s.transfer_volume, true)} 转账${s.excluded_category_spent > 0 ? ` · 不计入预算 ${fmtMoney(s.excluded_category_spent, true)}` : ''}`
+                    : `Excludes ${fmtMoney(s.transfer_volume, true)} transfers${s.excluded_category_spent > 0 ? ` · ${fmtMoney(s.excluded_category_spent, true)} excl.` : ''}`}
                 </div>
               </div>
 
               {isSingleMonth ? (
                 <div className="kpi-card">
-                  <div className="kpi-label">Left to Spend</div>
+                  <div className="kpi-label">{tr('Left to Spend', '剩余预算')}</div>
                   <div className={`kpi-value tabular ${effectiveLeft >= 0 ? 'text-emerald' : 'text-rose'}`}>
                     {effectiveLeft >= 0 ? fmtMoney(effectiveLeft) : `-${fmtMoney(Math.abs(effectiveLeft))}`}
                   </div>
                   <div className="kpi-sub">
                     {hasRolloverDiff
-                      ? `of ${fmtMoney(effectiveBudget)} w/ rollover (${fmtMoney(baseBudget)} base)`
-                      : `of ${fmtMoney(baseBudget)} monthly budget`}
+                      ? tr(
+                          `of ${fmtMoney(effectiveBudget)} w/ rollover (${fmtMoney(baseBudget)} base)`,
+                          `含结转总预算 ${fmtMoney(effectiveBudget)}（基础 ${fmtMoney(baseBudget)}）`
+                        )
+                      : tr(`of ${fmtMoney(baseBudget)} monthly budget`, `本月预算总额 ${fmtMoney(baseBudget)}`)}
                   </div>
                 </div>
               ) : (
                 <div className="kpi-card">
-                  <div className="kpi-label">Avg Monthly Spend</div>
+                  <div className="kpi-label">{tr('Avg Monthly Spend', '月均支出')}</div>
                   <div className="kpi-value tabular">{fmtMoney(avgMonthlySpend)}</div>
                   <div className="kpi-sub">
                     {periodMonths > 1
-                      ? `Across ${periodMonths} mos · base ${fmtMoney(baseBudget)}/mo`
-                      : `${fmtMonthLabel(month, state.custom_start, state.custom_end)} · base ${fmtMoney(baseBudget)}/mo`}
+                      ? tr(
+                          `Across ${periodMonths} mos · base ${fmtMoney(baseBudget)}/mo`,
+                          `共 ${periodMonths} 个月 · 基础预算 ${fmtMoney(baseBudget)}/月`
+                        )
+                      : tr(
+                          `${fmtMonth(month, state.custom_start, state.custom_end)} · base ${fmtMoney(baseBudget)}/mo`,
+                          `${fmtMonth(month, state.custom_start, state.custom_end)} · 基础预算 ${fmtMoney(baseBudget)}/月`
+                        )}
                   </div>
                 </div>
               )}
@@ -2002,17 +2064,22 @@ export default function App() {
                 }}
               >
                 <div className="kpi-label">
-                  <span>Tracked Income</span>
+                  <span>{tr('Tracked Income', '已记录收入')}</span>
                   {isPartialMonth ? (
-                    <span className="badge badge-amber">MTD (partial)</span>
+                    <span className="badge badge-amber">{tr('MTD (partial)', '本月进行中')}</span>
                   ) : (
                     <span className={`badge ${s.savings_rate_pct >= 20 ? 'badge-emerald' : 'badge-amber'} tabular`}>
-                      {s.savings_rate_pct}% saved
+                      {tr(`${s.savings_rate_pct}% saved`, `储蓄率 ${s.savings_rate_pct}%`)}
                     </span>
                   )}
                 </div>
                 <div className="kpi-value tabular text-sky">{fmtMoney(s.total_income)}</div>
-                <div className="kpi-sub">Net {s.net_cash_flow >= 0 ? '+' : ''}{fmtMoney(s.net_cash_flow)} · Cash Flow →</div>
+                <div className="kpi-sub">
+                  {tr(
+                    `Net ${s.net_cash_flow >= 0 ? '+' : ''}${fmtMoney(s.net_cash_flow)} · Cash Flow →`,
+                    `净结余 ${s.net_cash_flow >= 0 ? '+' : ''}${fmtMoney(s.net_cash_flow)} · 查看现金流 →`
+                  )}
+                </div>
               </div>
 
               <div
@@ -2041,11 +2108,11 @@ export default function App() {
                 }}
               >
                 <div className="kpi-label">
-                  <span>To Review</span>
+                  <span>{tr('To Review', '待审核')}</span>
                   <span className="badge badge-amber">J/K/R</span>
                 </div>
                 <div className="kpi-value tabular">{s.to_review_count}</div>
-                <div className="kpi-sub">Click or press J/K/R to triage →</div>
+                <div className="kpi-sub">{tr('Click or press J/K/R to triage →', '点击或按 J/K/R 快速过账 →')}</div>
               </div>
             </section>
 
@@ -2060,7 +2127,11 @@ export default function App() {
                 paceDelta={s.pace_delta}
                 canAskAgent={caps.canMessage}
                 onAskAgent={() =>
-                  askAgent(`Analyze my ${fmtMonthLabel(state.pace_month)} spending pace (${fmtMoney(paceActual)} spent vs ${fmtMoney(s.total_budget)} budget) and break down the top drivers and any unusual charges.`)
+                  askAgent(
+                    isZh
+                      ? `分析我 ${fmtMonth(state.pace_month)} 的消费节奏（已支出 ${fmtMoney(paceActual)}，预算 ${fmtMoney(s.total_budget)}），拆解主要增长项和异常消费。`
+                      : `Analyze my ${fmtMonth(state.pace_month)} spending pace (${fmtMoney(paceActual)} spent vs ${fmtMoney(s.total_budget)} budget) and break down the top drivers and any unusual charges.`
+                  )
                 }
               />
               <NetWorthCard
@@ -2077,9 +2148,9 @@ export default function App() {
                 <div className="card-header">
                   <div>
                     <h2 className="card-title">
-                      To Review <span className="badge badge-amber tabular">{s.to_review_count}</span>
+                      {tr('To Review', '待审核')} <span className="badge badge-amber tabular">{s.to_review_count}</span>
                     </h2>
-                    <div className="card-subtitle">30-second daily triage — click or use J / K / R / C keys</div>
+                    <div className="card-subtitle">{tr('30-second daily triage — click or use J / K / R / C keys', '每日 30 秒快速过账 — 点击或使用 J / K / R / C 快捷键')}</div>
                   </div>
                   {state.to_review.length > 0 && (
                     <button
@@ -2090,18 +2161,21 @@ export default function App() {
                         safeRunTool(
                           'app_review_batch',
                           { ids: state.to_review.slice(0, 8).map(t => t.id) },
-                          `Marked ${Math.min(8, state.to_review.length)} transactions reviewed`
+                          tr(
+                            `Marked ${Math.min(8, state.to_review.length)} transactions reviewed`,
+                            `已批量审核 ${Math.min(8, state.to_review.length)} 笔交易`
+                          )
                         )
                       }
                     >
-                      <CheckCheck size={13} /> Mark {Math.min(8, state.to_review.length)} Reviewed
+                      <CheckCheck size={13} /> {tr(`Mark ${Math.min(8, state.to_review.length)} Reviewed`, `一键审核 ${Math.min(8, state.to_review.length)} 笔`)}
                     </button>
                   )}
                 </div>
 
                 {state.to_review.length === 0 ? (
                   <div style={{ padding: '26px 12px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: 13 }}>
-                    🎉 All caught up! Zero transactions waiting for review.
+                    {tr('🎉 All caught up! Zero transactions waiting for review.', '🎉 全部核对完成！暂无待审核交易。')}
                   </div>
                 ) : (
                   <div>
@@ -2116,7 +2190,7 @@ export default function App() {
                               type="checkbox"
                               className="tx-check"
                               checked={isChecked}
-                              aria-label={`Select ${tx.merchant}`}
+                              aria-label={tr(`Select ${tx.merchant}`, `选择 ${tx.merchant}`)}
                               onClick={(e) => e.stopPropagation()}
                               onChange={() => toggleSelectTx(tx.id)}
                             />
@@ -2126,8 +2200,8 @@ export default function App() {
                             <div className="tx-meta">
                               <div className="tx-merchant">
                                 <span>{tx.merchant}</span>
-                                {tx.pending && <span className="badge badge-amber">Pending</span>}
-                                {tx.receipt_summary && <span className="badge badge-sky">Receipt</span>}
+                                {tx.pending && <span className="badge badge-amber">{tr('Pending', '待入账')}</span>}
+                                {tx.receipt_summary && <span className="badge badge-sky">{tr('Receipt', '有小票')}</span>}
                               </div>
                               <div className="tx-sub">
                                 {tx.date} · {fmtAccountLabel(tx.account_name, tx.account_mask)}
@@ -2139,14 +2213,14 @@ export default function App() {
                               type="button"
                               className="cat-pill"
                               style={{ background: `${tx.category?.color || '#64748b'}22`, color: tx.category?.color || '#94a3b8', border: 'none', cursor: 'pointer' }}
-                              title="Click to quick-change category (C)"
+                              title={tr('Click to quick-change category (C)', '点击快速修改分类 (C)')}
                               disabled={isRowPending}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setQuickCatTx(tx);
                               }}
                             >
-                              {tx.category?.name || tx.category_id}
+                              {catName(tx.category || tx.category_id)}
                             </button>
                             <div className={`tx-amount tabular ${tx.tx_type === 'income' || tx.amount < 0 ? 'text-emerald' : ''}`}>
                               {tx.tx_type === 'income' || tx.amount < 0 ? '+' : ''}{fmtMoney(Math.abs(tx.net_amount ?? tx.amount))}
@@ -2155,14 +2229,14 @@ export default function App() {
                               type="button"
                               className="review-btn"
                               disabled={isRowPending}
-                              aria-label={`Mark ${tx.merchant} reviewed`}
-                              title="Mark reviewed (R)"
+                              aria-label={tr(`Mark ${tx.merchant} reviewed`, `将 ${tx.merchant} 标记为已审核`)}
+                              title={tr('Mark reviewed (R)', '标记已审核 (R)')}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleReview(tx, true, `Reviewed ${tx.merchant}`);
+                                handleReview(tx, true, tr(`Reviewed ${tx.merchant}`, `已审核 ${tx.merchant}`));
                               }}
                             >
-                              <Check size={13} /> OK
+                              <Check size={13} /> {tr('OK', '确认')}
                             </button>
                           </div>
                         </div>
@@ -2176,9 +2250,9 @@ export default function App() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <div className="card">
                   <div className="card-header">
-                    <h2 className="card-title">Next Up · Recurrings</h2>
+                    <h2 className="card-title">{tr('Next Up · Recurrings', '近期周期账单')}</h2>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTab('recurrings')}>
-                      Calendar →
+                      {tr('Calendar →', '账单日历 →')}
                     </button>
                   </div>
                   {(() => {
@@ -2186,7 +2260,7 @@ export default function App() {
                     if (nextUp.length === 0) {
                       return (
                         <div style={{ padding: '18px 8px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
-                          No recurring bills scheduled for {fmtMonthLabel(state.pace_month)}.
+                          {tr(`No recurring bills scheduled for ${fmtMonth(state.pace_month)}.`, `${fmtMonth(state.pace_month)} 暂无计划内的周期账单。`)}
                         </div>
                       );
                     }
@@ -2200,10 +2274,10 @@ export default function App() {
                             <div className="tx-merchant">
                               <span>{r.merchant}</span>
                               <span className={`badge ${r.month_status === 'paid' ? 'badge-emerald' : r.month_status === 'overdue' ? 'badge-rose' : r.month_status === 'skipped' ? 'badge-slate' : 'badge-sky'}`}>
-                                {r.month_status}
+                                {statusLabel(r.month_status)}
                               </span>
                             </div>
-                            <div className="tx-sub">Due {r.due_date_in_month} · {r.frequency}</div>
+                            <div className="tx-sub">{tr('Due', '到期')} {r.due_date_in_month} · {freqLabel(r.frequency)}</div>
                           </div>
                         </div>
                         <div className="tx-right">
@@ -2216,9 +2290,14 @@ export default function App() {
 
                 <div className="card">
                   <div className="card-header">
-                    <h2 className="card-title">Top Categories ({fmtMonthLabel(month, state.custom_start, state.custom_end)})</h2>
+                    <h2 className="card-title">
+                      {tr(
+                        `Top Categories (${fmtMonth(month, state.custom_start, state.custom_end)})`,
+                        `支出排行（${fmtMonth(month, state.custom_start, state.custom_end)}）`
+                      )}
+                    </h2>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTab('categories')}>
-                      Budgets →
+                      {tr('Budgets →', '预算明细 →')}
                     </button>
                   </div>
                   {(() => {
@@ -2229,7 +2308,10 @@ export default function App() {
                     if (topCats.length === 0) {
                       return (
                         <div style={{ padding: '18px 8px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
-                          No spending recorded yet for {fmtMonthLabel(month, state.custom_start, state.custom_end)}.
+                          {tr(
+                            `No spending recorded yet for ${fmtMonth(month, state.custom_start, state.custom_end)}.`,
+                            `${fmtMonth(month, state.custom_start, state.custom_end)} 暂无支出记录。`
+                          )}
                         </div>
                       );
                     }
@@ -2254,7 +2336,7 @@ export default function App() {
                             >
                               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4, gap: 8 }}>
                                 <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                  {c.emoji} <strong>{c.name}</strong>
+                                  {c.emoji} <strong>{catName(c)}</strong>
                                 </span>
                                 <span className="tabular" style={{ flexShrink: 0 }}>
                                   <strong>{fmtMoney(c.spent)}</strong>
@@ -2313,37 +2395,37 @@ export default function App() {
                 <input
                   ref={searchInputRef}
                   className="input"
-                  aria-label="Search transactions"
-                  placeholder="Search merchant, account, category, #tag, date, or notes (press /)..."
+                  aria-label={tr('Search transactions', '搜索交易')}
+                  placeholder={tr('Search merchant, account, category, #tag, date, or notes (press /)...', '搜索商户、账户、分类、#标签、日期或备注（按 / 聚焦）...')}
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                 />
               </div>
-              <select className="select" aria-label="Filter by category" value={catFilter} onChange={e => setCatFilter(e.target.value)}>
-                <option value="all">All Categories</option>
+              <select className="select" aria-label={tr('Filter by category', '按分类筛选')} value={catFilter} onChange={e => setCatFilter(e.target.value)}>
+                <option value="all">{tr('All Categories', '全部分类')}</option>
                 {state.category_budgets.filter(c => !c.is_hidden || c.id === catFilter).map(c => (
-                  <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>
+                  <option key={c.id} value={c.id}>{c.emoji} {catName(c)}</option>
                 ))}
               </select>
-              <select className="select" aria-label="Filter by account" value={acctFilter} onChange={e => setAcctFilter(e.target.value)}>
-                <option value="all">All Accounts</option>
+              <select className="select" aria-label={tr('Filter by account', '按账户筛选')} value={acctFilter} onChange={e => setAcctFilter(e.target.value)}>
+                <option value="all">{tr('All Accounts', '全部账户')}</option>
                 {state.accounts.map(a => (
                   <option key={a.id} value={a.id}>{a.institution} · {a.name} {a.mask ? `••${a.mask}` : ''}</option>
                 ))}
               </select>
-              <select className="select" aria-label="Filter by tag" value={tagFilter} onChange={e => applyTagFilter(e.target.value, false)}>
-                <option value="all">All Tags ({periodTags.length})</option>
-                {tagFilter !== 'all' && !periodTags.some(tr => tr.tag === tagFilter) && (
+              <select className="select" aria-label={tr('Filter by tag', '按标签筛选')} value={tagFilter} onChange={e => applyTagFilter(e.target.value, false)}>
+                <option value="all">{tr(`All Tags (${periodTags.length})`, `全部标签 (${periodTags.length})`)}</option>
+                {tagFilter !== 'all' && !periodTags.some(tItem => tItem.tag === tagFilter) && (
                   <option value={tagFilter}>#{tagFilter} (0)</option>
                 )}
-                {periodTags.map(tr => (
-                  <option key={tr.tag} value={tr.tag}>#{tr.tag} ({tr.tx_count})</option>
+                {periodTags.map(tItem => (
+                  <option key={tItem.tag} value={tItem.tag}>#{tItem.tag} ({tItem.tx_count})</option>
                 ))}
               </select>
             </div>
 
             <div className="filter-bar" style={{ justifyContent: 'space-between' }}>
-              <div className="month-pills" role="group" aria-label="Filter transactions by type">
+              <div className="month-pills" role="group" aria-label={tr('Filter transactions by type', '按交易类型筛选')}>
                 {(['all', 'regular', 'income', 'transfer', 'investment', 'unreviewed', 'excluded'] as const).map(tp => (
                   <button
                     key={tp}
@@ -2353,31 +2435,31 @@ export default function App() {
                     onClick={() => setTxTypeFilter(tp)}
                   >
                     {tp === 'all'
-                      ? 'All'
+                      ? tr('All', '全部')
                       : tp === 'regular'
-                        ? 'Spending'
+                        ? tr('Spending', '消费支出')
                         : tp === 'income'
-                          ? 'Income'
+                          ? tr('Income', '收入')
                           : tp === 'transfer'
-                            ? 'Transfers'
+                            ? tr('Transfers', '内部转账')
                             : tp === 'investment'
-                              ? 'Trades'
+                              ? tr('Trades', '投资交易')
                               : tp === 'unreviewed'
-                                ? 'To Review'
-                                : `Excluded${(s.excluded_count ?? 0) > 0 ? ` (${s.excluded_count})` : ''}`}
+                                ? tr('To Review', '待审核')
+                                : `${tr('Excluded', '已隐藏')}${(s.excluded_count ?? 0) > 0 ? ` (${s.excluded_count})` : ''}`}
                   </button>
                 ))}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setAddTxOpen(true)} title="Add manual transaction (N)">
-                  <Plus size={13} /> Add Tx
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => setAddTxOpen(true)} title={tr('Add manual transaction (N)', '手动记一笔 (N)')}>
+                  <Plus size={13} /> {tr('Add Tx', '记一笔')}
                 </button>
                 <button type="button" className="btn btn-sm" onClick={() => setReceiptModalOpen(true)}>
-                  <Receipt size={13} /> Receipts ({state.order_receipts.length})
+                  <Receipt size={13} /> {tr(`Receipts (${state.order_receipts.length})`, `订单小票 (${state.order_receipts.length})`)}
                 </button>
                 <button type="button" className="btn btn-sm" onClick={() => setTagsReportOpen(true)}>
-                  <Tag size={13} /> Tag Report
+                  <Tag size={13} /> {tr('Tag Report', '标签统计')}
                 </button>
                 <button type="button" className="btn btn-sm" onClick={() => handleExportCsv('transactions')}>
                   <Download size={13} /> CSV
@@ -2403,9 +2485,19 @@ export default function App() {
                 }}
               >
                 <span className="tabular" style={{ color: 'var(--text-secondary)' }}>
-                  Showing <strong style={{ color: 'var(--text-primary)' }}>{displayedTxs.length.toLocaleString()}</strong> of{' '}
-                  <strong style={{ color: 'var(--text-primary)' }}>{displayTotalCount.toLocaleString()}</strong> transactions
-                  {txTypeFilter === 'excluded' ? ' (excluded)' : ' · Search & filters query the full SQLite period'}
+                  {isZh ? (
+                    <>
+                      当前显示 <strong style={{ color: 'var(--text-primary)' }}>{displayedTxs.length.toLocaleString()}</strong> /{' '}
+                      <strong style={{ color: 'var(--text-primary)' }}>{displayTotalCount.toLocaleString()}</strong> 笔交易
+                      {txTypeFilter === 'excluded' ? '（已隐藏）' : ' · 搜索与筛选直接查询 SQLite 全量账本'}
+                    </>
+                  ) : (
+                    <>
+                      Showing <strong style={{ color: 'var(--text-primary)' }}>{displayedTxs.length.toLocaleString()}</strong> of{' '}
+                      <strong style={{ color: 'var(--text-primary)' }}>{displayTotalCount.toLocaleString()}</strong> transactions
+                      {txTypeFilter === 'excluded' ? ' (excluded)' : ' · Search & filters query the full SQLite period'}
+                    </>
+                  )}
                 </span>
                 {hasMoreTxs && (
                   <button
@@ -2415,8 +2507,11 @@ export default function App() {
                     onClick={handleLoadMoreTxs}
                   >
                     {txLoadingMore
-                      ? 'Loading…'
-                      : `Load More (${Math.min(200, Math.max(0, displayTotalCount - displayedTxs.length))})`}
+                      ? tr('Loading…', '加载中…')
+                      : tr(
+                          `Load More (${Math.min(200, Math.max(0, displayTotalCount - displayedTxs.length))})`,
+                          `加载更多 (${Math.min(200, Math.max(0, displayTotalCount - displayedTxs.length))})`
+                        )}
                   </button>
                 )}
               </div>
@@ -2428,7 +2523,7 @@ export default function App() {
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: 'var(--text-primary)' }}>
                     <input
                       type="checkbox"
-                      aria-label="Select all visible transactions"
+                      aria-label={tr('Select all visible transactions', '全选当前可见交易')}
                       checked={displayedTxs.length > 0 && displayedTxs.every(t => selectedTxIds.includes(t.id))}
                       onChange={(e) => {
                         if (e.target.checked) {
@@ -2439,19 +2534,22 @@ export default function App() {
                         }
                       }}
                     />
-                    <span>Select All</span>
+                    <span>{tr('Select All', '全选')}</span>
                   </label>
                 )}
                 <span>
                   {displayTotalCount > displayedTxs.length
-                    ? `${displayedTxs.length.toLocaleString()} of ${displayTotalCount.toLocaleString()} items`
-                    : `${displayTotalCount.toLocaleString()} items`}{' '}
-                  · {txTypeFilter === 'excluded' ? 'Excluded total:' : 'Net spending:'}{' '}
+                    ? tr(
+                        `${displayedTxs.length.toLocaleString()} of ${displayTotalCount.toLocaleString()} items`,
+                        `已显示 ${displayedTxs.length.toLocaleString()} / ${displayTotalCount.toLocaleString()} 笔`
+                      )
+                    : tr(`${displayTotalCount.toLocaleString()} items`, `共 ${displayTotalCount.toLocaleString()} 笔`)}{' '}
+                  · {txTypeFilter === 'excluded' ? tr('Excluded total:', '隐藏金额合计：') : tr('Net spending:', '净支出：')}{' '}
                   <strong style={{ color: 'var(--text-primary)' }}>
                     {fmtMoney(displayNetSpending)}
                   </strong>
                 </span>
-                {txQueryLoading && <span className="badge badge-sky">Searching full ledger…</span>}
+                {txQueryLoading && <span className="badge badge-sky">{tr('Searching full ledger…', '正在检索全量账本…')}</span>}
                 {tagFilter !== 'all' && (
                   <button type="button" className="badge badge-sky" style={{ cursor: 'pointer', border: 'none' }} onClick={() => applyTagFilter('all', false)}>
                     #{tagFilter} ×
@@ -2459,29 +2557,29 @@ export default function App() {
                 )}
                 {hasActiveTxFilters && (
                   <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 7px', fontSize: 11.5 }} onClick={clearAllTxFilters}>
-                    <X size={12} /> Clear Filters
+                    <X size={12} /> {tr('Clear Filters', '清空筛选')}
                   </button>
                 )}
               </span>
               <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                Shortcuts: <kbd className="kbd">J</kbd>/<kbd className="kbd">K</kbd> navigate · <kbd className="kbd">R</kbd> review · <kbd className="kbd">C</kbd> category · <kbd className="kbd">E</kbd> edit · <kbd className="kbd">?</kbd> help
+                {tr('Shortcuts:', '快捷键：')} <kbd className="kbd">J</kbd>/<kbd className="kbd">K</kbd> {tr('navigate', '上下移动')} · <kbd className="kbd">R</kbd> {tr('review', '审核')} · <kbd className="kbd">C</kbd> {tr('category', '分类')} · <kbd className="kbd">E</kbd> {tr('edit', '编辑')} · <kbd className="kbd">?</kbd> {tr('help', '帮助')}
               </span>
             </div>
 
             {groupedTxs.length === 0 ? (
               <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)' }}>
                 {txQueryLoading
-                  ? 'Searching transactions across SQLite…'
+                  ? tr('Searching transactions across SQLite…', '正在 SQLite 中检索交易…')
                   : txTypeFilter === 'excluded'
-                    ? 'No excluded transactions in this period.'
-                    : 'No matching transactions for this filter.'}
+                    ? tr('No excluded transactions in this period.', '当前时间段内没有已隐藏交易。')
+                    : tr('No matching transactions for this filter.', '没有符合筛选条件的交易记录。')}
               </div>
             ) : (
               <>
                 {groupedTxs.map(grp => (
                   <div key={grp.date} className="tx-day-group">
                     <div className="tx-day-header">
-                      <span>{fmtShortDate(grp.date)}</span>
+                      <span>{fmtDate(grp.date)}</span>
                       {grp.daySpend !== 0 && <span className="tabular">{fmtMoney(grp.daySpend)}</span>}
                     </div>
                     {grp.items.map(tx => {
@@ -2502,7 +2600,7 @@ export default function App() {
                               type="checkbox"
                               className="tx-check"
                               checked={isChecked}
-                              aria-label={`Select ${tx.merchant}`}
+                              aria-label={tr(`Select ${tx.merchant}`, `选择 ${tx.merchant}`)}
                               onClick={(e) => e.stopPropagation()}
                               onChange={() => toggleSelectTx(tx.id)}
                             />
@@ -2512,15 +2610,15 @@ export default function App() {
                             <div className="tx-meta">
                               <div className="tx-merchant">
                                 <span>{tx.merchant}</span>
-                                {isExcludedRow && <span className="badge badge-slate">Excluded</span>}
-                                {tx.pending && <span className="badge badge-amber">Pending</span>}
-                                {tx.tx_type === 'transfer' && <span className="badge badge-slate">Transfer</span>}
-                                {tx.tx_type === 'investment' && <span className="badge badge-sky">Trade</span>}
-                                {tx.is_recurring && <span className="badge badge-sky">Recurring</span>}
-                                {tx.is_manual && <span className="badge badge-slate">Manual</span>}
-                                {tx.reimbursed_total ? <span className="badge badge-emerald">AA -{fmtMoney(tx.reimbursed_total)}</span> : null}
-                                {tx.reimburses_tx_id && <span className="badge badge-emerald">Reimb Offset</span>}
-                                {tx.receipt_summary && <span className="badge badge-sky">Receipt</span>}
+                                {isExcludedRow && <span className="badge badge-slate">{tr('Excluded', '已隐藏')}</span>}
+                                {tx.pending && <span className="badge badge-amber">{tr('Pending', '待入账')}</span>}
+                                {tx.tx_type === 'transfer' && <span className="badge badge-slate">{tr('Transfer', '转账')}</span>}
+                                {tx.tx_type === 'investment' && <span className="badge badge-sky">{tr('Trade', '交易')}</span>}
+                                {tx.is_recurring && <span className="badge badge-sky">{tr('Recurring', '周期')}</span>}
+                                {tx.is_manual && <span className="badge badge-slate">{tr('Manual', '手动')}</span>}
+                                {tx.reimbursed_total ? <span className="badge badge-emerald">{tr('AA', 'AA抵扣')} -{fmtMoney(tx.reimbursed_total)}</span> : null}
+                                {tx.reimburses_tx_id && <span className="badge badge-emerald">{tr('Reimb Offset', '报销抵扣')}</span>}
+                                {tx.receipt_summary && <span className="badge badge-sky">{tr('Receipt', '有小票')}</span>}
                               </div>
                               <div className="tx-sub">
                                 {fmtAccountLabel(tx.account_name, tx.account_mask)}
@@ -2550,10 +2648,10 @@ export default function App() {
                                 className="cat-pill"
                                 disabled={isRowPending}
                                 style={{ background: `${tx.category?.color || '#64748b'}22`, color: tx.category?.color || '#94a3b8', border: 'none', cursor: 'pointer' }}
-                                title="Click to quick-change category (C)"
+                                title={tr('Click to quick-change category (C)', '点击快速修改分类 (C)')}
                                 onClick={(e) => { e.stopPropagation(); setQuickCatTx(tx); }}
                               >
-                                {tx.category?.emoji} {tx.category?.name}
+                                {tx.category?.emoji} {catName(tx.category || tx.category_id)}
                               </button>
                             )}
                             <div style={{ textAlign: 'right' }}>
@@ -2571,26 +2669,26 @@ export default function App() {
                                 type="button"
                                 className="btn btn-sm btn-primary"
                                 disabled={isRowPending}
-                                aria-label={`Restore ${tx.merchant}`}
+                                aria-label={tr(`Restore ${tx.merchant}`, `恢复 ${tx.merchant}`)}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleRestoreExcludedTx(tx);
                                 }}
                               >
-                                <RotateCcw size={12} /> Restore
+                                <RotateCcw size={12} /> {tr('Restore', '恢复')}
                               </button>
                             ) : (
                               <button
                                 type="button"
                                 className={`review-btn ${tx.reviewed ? 'done' : ''}`}
                                 disabled={isRowPending}
-                                aria-label={tx.reviewed ? `Unmark ${tx.merchant} reviewed` : `Mark ${tx.merchant} reviewed`}
+                                aria-label={tx.reviewed ? tr(`Unmark ${tx.merchant} reviewed`, `取消 ${tx.merchant} 已审核标记`) : tr(`Mark ${tx.merchant} reviewed`, `将 ${tx.merchant} 标记为已审核`)}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleReview(tx, !tx.reviewed);
                                 }}
                               >
-                                <Check size={13} /> {tx.reviewed ? 'Done' : 'OK'}
+                                <Check size={13} /> {tx.reviewed ? tr('Done', '已核') : tr('OK', '确认')}
                               </button>
                             )}
                           </div>
@@ -2609,8 +2707,11 @@ export default function App() {
                       onClick={handleLoadMoreTxs}
                     >
                       {txLoadingMore
-                        ? 'Loading more transactions…'
-                        : `Load More (${displayedTxs.length.toLocaleString()} of ${displayTotalCount.toLocaleString()} shown)`}
+                        ? tr('Loading more transactions…', '正在加载更多交易…')
+                        : tr(
+                            `Load More (${displayedTxs.length.toLocaleString()} of ${displayTotalCount.toLocaleString()} shown)`,
+                            `加载更多（已显示 ${displayedTxs.length.toLocaleString()} / ${displayTotalCount.toLocaleString()}）`
+                          )}
                     </button>
                   </div>
                 )}
@@ -2625,20 +2726,28 @@ export default function App() {
             <div className="card" style={{ marginBottom: 16 }}>
               <div className="card-header">
                 <div>
-                  <h2 className="card-title">Category Groups &amp; Rollover Budgets · {fmtMonthLabel(month, state.custom_start, state.custom_end)}</h2>
+                  <h2 className="card-title">
+                    {tr('Category Groups & Rollover Budgets', '分类分组与结转预算')} · {fmtMonth(month, state.custom_start, state.custom_end)}
+                  </h2>
                   <div className="card-subtitle">
                     {isSingleMonth
-                      ? `${fmtMoney(s.total_spent)} spent of ${fmtMoney(s.total_budget)} base (${fmtMoney(s.total_effective_budget)} w/ rollover) · Click any category for 6–12m trend`
-                      : `${fmtMoney(s.total_spent)} period spend (${fmtMoney(avgMonthlySpend)}/mo avg${periodMonths > 1 ? ` across ${periodMonths} mos` : ''}) · Period share view (switch to a single month for rollover budget status)`}
+                      ? tr(
+                          `${fmtMoney(s.total_spent)} spent of ${fmtMoney(s.total_budget)} base (${fmtMoney(s.total_effective_budget)} w/ rollover) · Click any category for 6–12m trend`,
+                          `已支出 ${fmtMoney(s.total_spent)} / 基础预算 ${fmtMoney(s.total_budget)}（含结转 ${fmtMoney(s.total_effective_budget)}）· 点击任意分类查看 6–12 个月趋势`
+                        )
+                      : tr(
+                          `${fmtMoney(s.total_spent)} period spend (${fmtMoney(avgMonthlySpend)}/mo avg${periodMonths > 1 ? ` across ${periodMonths} mos` : ''}) · Period share view (switch to a single month for rollover budget status)`,
+                          `本期支出 ${fmtMoney(s.total_spent)}（月均 ${fmtMoney(avgMonthlySpend)}${periodMonths > 1 ? `，共 ${periodMonths} 个月` : ''}）· 区间占比视图（切换至单月查看结转预算进度）`
+                        )}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => { setEditingCat(null); setCatModalOpen(true); }}>
-                    <Plus size={13} /> New Category
+                    <Plus size={13} /> {tr('New Category', '新建分类')}
                   </button>
                   {hiddenCatCount > 0 && (
                     <button type="button" className="btn btn-sm" onClick={() => setShowHiddenCats(v => !v)}>
-                      <EyeOff size={13} /> {showHiddenCats ? 'Hide Hidden' : `Hidden (${hiddenCatCount})`}
+                      <EyeOff size={13} /> {showHiddenCats ? tr('Hide Hidden', '收起隐藏') : tr(`Hidden (${hiddenCatCount})`, `已隐藏 (${hiddenCatCount})`)}
                     </button>
                   )}
                   <button type="button" className="btn btn-sm" onClick={() => handleExportCsv('budgets')}>
@@ -2648,9 +2757,15 @@ export default function App() {
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => askAgent(`Review my ${fmtMonthLabel(month, state.custom_start, state.custom_end)} category budgets and rollover balances, and tell me where I overspent or where my targets should be adjusted.`)}
+                      onClick={() =>
+                        askAgent(
+                          isZh
+                            ? `帮我审视 ${fmtMonth(month, state.custom_start, state.custom_end)} 的各分类预算与结转余额，指出哪些分类超支了，哪些预算目标建议调整。`
+                            : `Review my ${fmtMonth(month, state.custom_start, state.custom_end)} category budgets and rollover balances, and tell me where I overspent or where my targets should be adjusted.`
+                        )
+                      }
                     >
-                      <Sparkles size={13} /> Optimize
+                      <Sparkles size={13} /> {tr('Optimize', 'AI 优化')}
                     </button>
                   )}
                 </div>
@@ -2698,7 +2813,7 @@ export default function App() {
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 14, fontWeight: 700 }}>
                             {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
-                            <span>{grp.group}</span>
+                            <span>{groupName(grp.group)}</span>
                             <span className="badge badge-slate tabular">{grp.items.length}</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -2709,7 +2824,9 @@ export default function App() {
                                   <span className="text-muted"> / {fmtMoney(grp.effectiveBudget)}</span>
                                 </span>
                                 <span className={`badge tabular ${grpOver ? 'badge-rose' : grpPct >= 80 ? 'badge-amber' : 'badge-emerald'}`}>
-                                  {grpLeft >= 0 ? `${fmtMoney(grpLeft)} left` : `${fmtMoney(Math.abs(grpLeft))} over`}
+                                  {grpLeft >= 0
+                                    ? tr(`${fmtMoney(grpLeft)} left`, `余 ${fmtMoney(grpLeft)}`)
+                                    : tr(`${fmtMoney(Math.abs(grpLeft))} over`, `超 ${fmtMoney(Math.abs(grpLeft))}`)}
                                 </span>
                               </>
                             ) : (
@@ -2717,7 +2834,9 @@ export default function App() {
                                 <span className="tabular" style={{ fontSize: 13 }}>
                                   <strong>{fmtMoney(grp.spent)}</strong>
                                 </span>
-                                <span className="badge badge-slate tabular">{grpSharePct.toFixed(1)}% of spend</span>
+                                <span className="badge badge-slate tabular">
+                                  {tr(`${grpSharePct.toFixed(1)}% of spend`, `占支出 ${grpSharePct.toFixed(1)}%`)}
+                                </span>
                               </>
                             )}
                           </div>
@@ -2775,25 +2894,26 @@ export default function App() {
                                     <span style={{ fontSize: 18 }}>{c.emoji}</span>
                                     <div>
                                       <div style={{ fontSize: 13.5, fontWeight: 650, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                        <span>{c.name}</span>
-                                        {c.exclude_from_budget && <span className="badge badge-slate">Excluded</span>}
-                                        {c.is_hidden && <span className="badge badge-slate">Hidden</span>}
+                                        <span>{catName(c)}</span>
+                                        {c.exclude_from_budget && <span className="badge badge-slate">{tr('Excluded', '不计预算')}</span>}
+                                        {c.is_hidden && <span className="badge badge-slate">{tr('Hidden', '已隐藏')}</span>}
                                         {c.rollover_enabled && !c.exclude_from_budget && !isAgg && (
-                                          <span className={`badge tabular ${c.computed_rollover >= 0 ? 'badge-emerald' : 'badge-rose'}`} title="Cumulative auto-rollover from previous months">
-                                            Roll {c.computed_rollover >= 0 ? '+' : ''}{fmtMoney(c.computed_rollover)}
+                                          <span className={`badge tabular ${c.computed_rollover >= 0 ? 'badge-emerald' : 'badge-rose'}`} title={tr('Cumulative auto-rollover from previous months', '往月累计自动结转余额')}>
+                                            {tr('Roll', '结转')} {c.computed_rollover >= 0 ? '+' : ''}{fmtMoney(c.computed_rollover)}
                                           </span>
                                         )}
                                       </div>
                                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                                        {c.tx_count} txs · 6m avg {fmtMoney(c.avg_6m)}/mo
-                                        {c.prev_spent > 0 ? ` · Prev ${fmtMoney(c.prev_spent)}` : ''}
+                                        {isZh
+                                          ? `${c.tx_count} 笔 · 近6月均 ${fmtMoney(c.avg_6m)}/月${c.prev_spent > 0 ? ` · 上月 ${fmtMoney(c.prev_spent)}` : ''}`
+                                          : `${c.tx_count} txs · 6m avg ${fmtMoney(c.avg_6m)}/mo${c.prev_spent > 0 ? ` · Prev ${fmtMoney(c.prev_spent)}` : ''}`}
                                       </div>
                                     </div>
                                   </div>
 
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                                    <button type="button" className="btn btn-ghost btn-sm" title="6–12 month trend" onClick={() => setTrendCat(c)}>
-                                      <BarChart3 size={13} /> Trend
+                                    <button type="button" className="btn btn-ghost btn-sm" title={tr('6–12 month trend', '6–12 个月趋势')} onClick={() => setTrendCat(c)}>
+                                      <BarChart3 size={13} /> {tr('Trend', '趋势')}
                                     </button>
                                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: 'var(--text-secondary)', cursor: 'pointer' }}>
                                       <input
@@ -2801,7 +2921,7 @@ export default function App() {
                                         checked={c.rollover_enabled}
                                         onChange={e => handleToggleRollover(c, e.target.checked)}
                                       />
-                                      Rollover
+                                      {tr('Rollover', '结转')}
                                     </label>
 
                                     {isEditing ? (
@@ -2812,7 +2932,7 @@ export default function App() {
                                           min="0"
                                           step="0.01"
                                           style={{ width: 88, padding: '4px 7px' }}
-                                          aria-label={`Monthly budget for ${c.name}`}
+                                          aria-label={tr(`Monthly budget for ${c.name}`, `${catName(c)} 月度预算`)}
                                           value={editingBudgetVal}
                                           onChange={e => setEditingBudgetVal(e.target.value)}
                                           onKeyDown={(e) => {
@@ -2832,28 +2952,28 @@ export default function App() {
                                           type="button"
                                           onClick={() => handleInlineBudgetSave(c, editingBudgetVal)}
                                         >
-                                          Save
+                                          {tr('Save', '保存')}
                                         </button>
                                         <button
                                           className="btn btn-ghost btn-sm"
                                           type="button"
                                           onClick={() => setEditingBudgetId(null)}
                                         >
-                                          Cancel
+                                          {tr('Cancel', '取消')}
                                         </button>
                                       </div>
                                     ) : (
                                       <button
                                         type="button"
                                         className="btn btn-sm tabular"
-                                        title="Click to edit monthly budget"
+                                        title={tr('Click to edit monthly budget', '点击修改月度预算')}
                                         onClick={() => {
                                           setEditingBudgetId(c.id);
                                           setEditingBudgetVal(String(c.monthly_budget));
                                         }}
                                       >
                                         {isAgg
-                                          ? `${fmtMoney(c.spent)} · ${fmtMoney(c.monthly_budget)}/mo`
+                                          ? `${fmtMoney(c.spent)} · ${fmtMoney(c.monthly_budget)}${tr('/mo', '/月')}`
                                           : `${fmtMoney(c.spent)} / ${fmtMoney(c.effective_budget)}`}
                                       </button>
                                     )}
@@ -2861,16 +2981,18 @@ export default function App() {
                                     {!c.exclude_from_budget && (
                                       isAgg ? (
                                         <span className="badge badge-slate tabular">
-                                          {sharePct.toFixed(1)}% share
+                                          {tr(`${sharePct.toFixed(1)}% share`, `占比 ${sharePct.toFixed(1)}%`)}
                                         </span>
                                       ) : (
                                         <span className={`badge tabular ${c.status === 'over' ? 'badge-rose' : c.status === 'warning' ? 'badge-amber' : 'badge-emerald'}`}>
-                                          {c.left >= 0 ? `${fmtMoney(c.left)} left` : `${fmtMoney(Math.abs(c.left))} over`}
+                                          {c.left >= 0
+                                            ? tr(`${fmtMoney(c.left)} left`, `余 ${fmtMoney(c.left)}`)
+                                            : tr(`${fmtMoney(Math.abs(c.left))} over`, `超 ${fmtMoney(Math.abs(c.left))}`)}
                                         </span>
                                       )
                                     )}
 
-                                    <button type="button" className="icon-btn" aria-label={`Edit ${c.name}`} onClick={() => { setEditingCat(c); setCatModalOpen(true); }}>
+                                    <button type="button" className="icon-btn" aria-label={tr(`Edit ${c.name}`, `编辑 ${catName(c)}`)} onClick={() => { setEditingCat(c); setCatModalOpen(true); }}>
                                       <Edit3 size={13} />
                                     </button>
                                   </div>
@@ -2896,7 +3018,8 @@ export default function App() {
               const matchingRules = q
                 ? state.rules.filter(r => {
                     const acctLabel = r.account_id ? (accountNameById[r.account_id] || r.account_id) : '';
-                    const hay = `${r.match_pattern || ''} ${r.rename_to || ''} ${r.category_id || ''} ${r.tx_type || ''} ${acctLabel} ${(r.add_tags || []).join(' ')}`.toLowerCase();
+                    const catZh = r.category_id ? catName(r.category_id) : '';
+                    const hay = `${r.match_pattern || ''} ${r.rename_to || ''} ${r.category_id || ''} ${catZh} ${r.tx_type || ''} ${acctLabel} ${(r.add_tags || []).join(' ')}`.toLowerCase();
                     return hay.includes(q);
                   })
                 : state.rules;
@@ -2905,15 +3028,15 @@ export default function App() {
                 <div className="card">
                   <div className="card-header">
                     <div>
-                      <h2 className="card-title"><Wand2 size={15} /> Multi-Condition Auto-Rules ({state.rules.length})</h2>
-                      <div className="card-subtitle">Combine merchant text + amount range + account + direction + auto-tags</div>
+                      <h2 className="card-title"><Wand2 size={15} /> {tr(`Multi-Condition Auto-Rules (${state.rules.length})`, `多条件自动分类规则 (${state.rules.length})`)}</h2>
+                      <div className="card-subtitle">{tr('Combine merchant text + amount range + account + direction + auto-tags', '支持组合商户关键词 + 金额范围 + 账户 + 收支方向 + 自动打标签')}</div>
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <button type="button" className="btn btn-sm" onClick={() => safeRunTool('app_reapply_rules', {}, 'Reapplied all rules to unreviewed transactions')}>
-                        <RefreshCw size={12} /> Reapply All
+                      <button type="button" className="btn btn-sm" onClick={() => safeRunTool('app_reapply_rules', {}, tr('Reapplied all rules to unreviewed transactions', '已对所有待审核交易重新应用规则'))}>
+                        <RefreshCw size={12} /> {tr('Reapply All', '重新应用全部')}
                       </button>
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => { setEditingRule(null); setRuleModalOpen(true); }}>
-                        <Plus size={13} /> New Rule
+                        <Plus size={13} /> {tr('New Rule', '新建规则')}
                       </button>
                     </div>
                   </div>
@@ -2923,38 +3046,42 @@ export default function App() {
                       <input
                         className="input"
                         style={{ paddingTop: 6, paddingBottom: 6, fontSize: 12.5 }}
-                        aria-label="Search auto-rules"
-                        placeholder="Search rules by pattern, rename, category, or tag..."
+                        aria-label={tr('Search auto-rules', '搜索自动分类规则')}
+                        placeholder={tr('Search rules by pattern, rename, category, or tag...', '按关键词、重命名、分类或标签搜索规则...')}
                         value={ruleSearch}
                         onChange={e => setRuleSearch(e.target.value)}
                       />
                     </div>
                     {!q && matchingRules.length > 30 && (
                       <button type="button" className="btn btn-sm" onClick={() => setShowAllRules(v => !v)}>
-                        {showAllRules ? 'Show first 30' : `Show all (${matchingRules.length})`}
+                        {showAllRules ? tr('Show first 30', '仅显示前 30 条') : tr(`Show all (${matchingRules.length})`, `显示全部 (${matchingRules.length})`)}
                       </button>
                     )}
                   </div>
                   <HorizontalDragStrip
                     scrollClassName="table-wrap"
-                    ariaLabel="Multi-condition auto-rules table"
+                    ariaLabel={tr('Multi-condition auto-rules table', '多条件自动分类规则表')}
                     ignoreInteractive
                   >
                     <table className="data-table">
                       <thead>
                         <tr>
-                          <th>Conditions</th>
-                          <th>Rename To</th>
-                          <th>Type &amp; Category</th>
-                          <th>Tags</th>
-                          <th className="num">Actions</th>
+                          <th>{tr('Conditions', '匹配条件')}</th>
+                          <th>{tr('Rename To', '重命名为')}</th>
+                          <th>{tr('Type & Category', '类型与分类')}</th>
+                          <th>{tr('Tags', '自动标签')}</th>
+                          <th className="num">{tr('Actions', '操作')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {visibleRules.length === 0 ? (
                           <tr>
                             <td colSpan={5} style={{ textAlign: 'center', padding: 18, color: 'var(--text-muted)' }}>
-                              {q ? <>No rules matching &ldquo;{ruleSearch}&rdquo;.</> : 'No categorization rules yet.'}
+                              {q
+                                ? isZh
+                                  ? <>没有匹配「{ruleSearch}」的规则。</>
+                                  : <>No rules matching &ldquo;{ruleSearch}&rdquo;.</>
+                                : tr('No categorization rules yet.', '暂无自动分类规则。')}
                             </td>
                           </tr>
                         ) : (
@@ -2965,30 +3092,34 @@ export default function App() {
                                   {r.match_pattern && <code>{r.match_pattern}</code>}
                                   {r.min_amount != null && <span className="badge badge-slate">≥${r.min_amount}</span>}
                                   {r.max_amount != null && <span className="badge badge-slate">≤${r.max_amount}</span>}
-                                  {r.direction && r.direction !== 'any' && <span className="badge badge-sky">{r.direction}</span>}
+                                  {r.direction && r.direction !== 'any' && (
+                                    <span className="badge badge-sky">
+                                      {r.direction === 'debit' ? tr('debit', '支出') : r.direction === 'credit' ? tr('credit', '入账') : r.direction}
+                                    </span>
+                                  )}
                                   {r.account_id && <span className="badge badge-amber">{accountNameById[r.account_id] || r.account_id}</span>}
                                 </div>
                               </td>
                               <td>{r.rename_to || '—'}</td>
                               <td>
-                                <span className="badge badge-slate">{r.tx_type || 'any'}</span>{' '}
-                                {r.category_id || '—'}
+                                <span className="badge badge-slate">{r.tx_type ? txTypeLabel(r.tx_type) : tr('any', '任意')}</span>{' '}
+                                {r.category_id ? catName(r.category_id) : '—'}
                               </td>
                               <td>
                                 {(r.add_tags || []).map(tg => <span key={tg} className="badge badge-sky" style={{ marginRight: 4 }}>#{tg}</span>)}
                               </td>
                               <td className="num">
                                 <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-                                  <button type="button" className="icon-btn" aria-label={`Edit rule ${r.match_pattern}`} onClick={() => { setEditingRule(r); setRuleModalOpen(true); }}>
+                                  <button type="button" className="icon-btn" aria-label={tr(`Edit rule ${r.match_pattern}`, `编辑规则 ${r.match_pattern}`)} onClick={() => { setEditingRule(r); setRuleModalOpen(true); }}>
                                     <Edit3 size={13} />
                                   </button>
                                   <InlineConfirmButton
-                                    ariaLabel={`Delete rule ${r.match_pattern || r.id}`}
-                                    title="Delete rule"
+                                    ariaLabel={tr(`Delete rule ${r.match_pattern || r.id}`, `删除规则 ${r.match_pattern || r.id}`)}
+                                    title={tr('Delete rule', '删除规则')}
                                     icon={<Trash2 size={13} />}
-                                    confirmLabel="Delete?"
+                                    confirmLabel={tr('Delete?', '确认删除？')}
                                     onConfirm={async () => {
-                                      await runTool('app_delete_rule', { id: r.id }, 'Rule deleted');
+                                      await runTool('app_delete_rule', { id: r.id }, tr('Rule deleted', '规则已删除'));
                                     }}
                                   />
                                 </div>
@@ -3001,9 +3132,9 @@ export default function App() {
                   </HorizontalDragStrip>
                   {!q && !showAllRules && matchingRules.length > 30 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, fontSize: 12, color: 'var(--text-muted)' }}>
-                      <span>Showing 30 of {matchingRules.length} rules</span>
+                      <span>{tr(`Showing 30 of ${matchingRules.length} rules`, `已显示 30 / ${matchingRules.length} 条规则`)}</span>
                       <button type="button" className="btn btn-sm" onClick={() => setShowAllRules(true)}>
-                        Show all {matchingRules.length} rules
+                        {tr(`Show all ${matchingRules.length} rules`, `展开全部 ${matchingRules.length} 条规则`)}
                       </button>
                     </div>
                   )}
@@ -3021,11 +3152,19 @@ export default function App() {
             categories={state.category_budgets}
             paceMonth={state.pace_month}
             canAskAgent={caps.canMessage}
-            onCreate={async (p) => { await runTool('app_create_recurring', p, 'Added recurring bill'); }}
-            onUpdate={async (p) => { await runTool('app_update_recurring', p, 'Updated recurring bill'); }}
-            onSkipMonth={async (id, ym, skipped) => { await runTool('app_skip_recurring_month', { id, target_month: ym, skipped }, skipped ? `Skipped for ${ym}` : `Restored for ${ym}`); }}
-            onToggleActive={async (id, active) => { await runTool('app_toggle_recurring', { id, active }, active ? 'Restored bill' : 'Archived bill'); }}
-            onDelete={async (id) => { await runTool('app_delete_recurring', { id }, 'Deleted recurring bill'); }}
+            onCreate={async (p) => { await runTool('app_create_recurring', p, tr('Added recurring bill', '已添加周期账单')); }}
+            onUpdate={async (p) => { await runTool('app_update_recurring', p, tr('Updated recurring bill', '已更新周期账单')); }}
+            onSkipMonth={async (id, ym, skipped) => {
+              await runTool(
+                'app_skip_recurring_month',
+                { id, target_month: ym, skipped },
+                skipped ? tr(`Skipped for ${ym}`, `已跳过 ${ym} 本期账单`) : tr(`Restored for ${ym}`, `已恢复 ${ym} 本期账单`)
+              );
+            }}
+            onToggleActive={async (id, active) => {
+              await runTool('app_toggle_recurring', { id, active }, active ? tr('Restored bill', '已恢复账单') : tr('Archived bill', '已归档账单'));
+            }}
+            onDelete={async (id) => { await runTool('app_delete_recurring', { id }, tr('Deleted recurring bill', '已删除周期账单')); }}
             onAskAgent={askAgent}
           />
         )}
@@ -3036,9 +3175,11 @@ export default function App() {
             investments={state.investments}
             holdings={state.holdings}
             accounts={state.accounts}
-            onUpsertHolding={async (p) => { await runTool('app_upsert_holding', p, 'Saved holding'); }}
-            onDeleteHolding={async (id) => { await runTool('app_delete_holding', { id }, 'Removed holding'); }}
-            onUpdateAccountClass={async (accountId, assetCategory) => { await runTool('app_update_account', { id: accountId, asset_category: assetCategory }, 'Updated account asset class'); }}
+            onUpsertHolding={async (p) => { await runTool('app_upsert_holding', p, tr('Saved holding', '持仓已保存')); }}
+            onDeleteHolding={async (id) => { await runTool('app_delete_holding', { id }, tr('Removed holding', '持仓已移除')); }}
+            onUpdateAccountClass={async (accountId, assetCategory) => {
+              await runTool('app_update_account', { id: accountId, asset_category: assetCategory }, tr('Updated account asset class', '已更新账户资产类别'));
+            }}
           />
         )}
 
@@ -3047,10 +3188,12 @@ export default function App() {
           <GoalsView
             goals={state.goals}
             accounts={state.accounts}
-            onCreate={async (p) => { await runTool('app_create_goal', p, 'Created savings goal'); }}
-            onUpdate={async (p) => { await runTool('app_update_goal', p, 'Updated savings goal'); }}
-            onContribute={async (id, amount) => { await runTool('app_contribute_goal', { id, amount }, `Added ${fmtMoney(amount)} to goal`); }}
-            onDelete={async (id) => { await runTool('app_delete_goal', { id }, 'Deleted goal'); }}
+            onCreate={async (p) => { await runTool('app_create_goal', p, tr('Created savings goal', '已创建储蓄目标')); }}
+            onUpdate={async (p) => { await runTool('app_update_goal', p, tr('Updated savings goal', '已更新储蓄目标')); }}
+            onContribute={async (id, amount) => {
+              await runTool('app_contribute_goal', { id, amount }, tr(`Added ${fmtMoney(amount)} to goal`, `已向目标追加 ${fmtMoney(amount)}`));
+            }}
+            onDelete={async (id) => { await runTool('app_delete_goal', { id }, tr('Deleted goal', '已删除目标')); }}
           />
         )}
 
@@ -3062,31 +3205,37 @@ export default function App() {
               return (
                 <section className="kpi-strip">
                   <div className="kpi-card">
-                    <div className="kpi-label">Net Worth</div>
+                    <div className="kpi-label">{tr('Net Worth', '净资产')}</div>
                     <div className="kpi-value tabular">{fmtMoney(s.net_worth, true)}</div>
                     <div className="kpi-sub tabular">{fmtMoney(s.net_worth)}</div>
                   </div>
                   <div className="kpi-card">
-                    <div className="kpi-label">Cash &amp; Checking</div>
+                    <div className="kpi-label">{tr('Cash & Checking', '现金与支票')}</div>
                     <div className="kpi-value tabular text-emerald">{fmtMoney(s.cash_total)}</div>
-                    <div className="kpi-sub">{state.accounts.filter(a => a.account_group === 'cash').length} accounts</div>
-                  </div>
-                  <div className="kpi-card">
-                    <div className="kpi-label">Investments &amp; Assets</div>
-                    <div className="kpi-value tabular text-sky">{fmtMoney(s.investments_total + (s.manual_assets_total || 0), true)}</div>
                     <div className="kpi-sub">
-                      Inv {fmtMoney(s.investments_total, true)}
-                      {s.manual_assets_total > 0 ? ` + Manual ${fmtMoney(s.manual_assets_total, true)}` : ''}
+                      {tr(
+                        `${state.accounts.filter(a => a.account_group === 'cash').length} accounts`,
+                        `${state.accounts.filter(a => a.account_group === 'cash').length} 个账户`
+                      )}
                     </div>
                   </div>
                   <div className="kpi-card">
-                    <div className="kpi-label">Total Liabilities</div>
+                    <div className="kpi-label">{tr('Investments & Assets', '投资与其他资产')}</div>
+                    <div className="kpi-value tabular text-sky">{fmtMoney(s.investments_total + (s.manual_assets_total || 0), true)}</div>
+                    <div className="kpi-sub">
+                      {tr('Inv', '投资')} {fmtMoney(s.investments_total, true)}
+                      {s.manual_assets_total > 0 ? ` + ${tr('Manual', '手动资产')} ${fmtMoney(s.manual_assets_total, true)}` : ''}
+                    </div>
+                  </div>
+                  <div className="kpi-card">
+                    <div className="kpi-label">{tr('Total Liabilities', '总负债')}</div>
                     <div className={`kpi-value tabular ${totalLiab > 0 ? 'text-rose' : totalLiab < 0 ? 'text-emerald' : 'text-muted'}`}>
                       {fmtLiability(totalLiab)}
                     </div>
                     <div className="kpi-sub">
-                      Cards {fmtMoney(s.credit_total, true)} ({s.credit_utilization_pct}% util)
-                      {s.loans_total > 0 ? ` · Loans ${fmtMoney(s.loans_total, true)}` : ''}
+                      {isZh
+                        ? `信用卡 ${fmtMoney(s.credit_total, true)}（额度使用 ${s.credit_utilization_pct}%）${s.loans_total > 0 ? ` · 贷款 ${fmtMoney(s.loans_total, true)}` : ''}`
+                        : `Cards ${fmtMoney(s.credit_total, true)} (${s.credit_utilization_pct}% util)${s.loans_total > 0 ? ` · Loans ${fmtMoney(s.loans_total, true)}` : ''}`}
                     </div>
                   </div>
                 </section>
@@ -3098,7 +3247,11 @@ export default function App() {
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
               <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                Click any account to inspect its <strong>historical balance curve</strong>, or add manual real estate, vehicles &amp; loans.
+                {isZh ? (
+                  <>点击任意账户查看其<strong>历史余额曲线</strong>，或手动添加房产、车辆及贷款。</>
+                ) : (
+                  <>Click any account to inspect its <strong>historical balance curve</strong>, or add manual real estate, vehicles &amp; loans.</>
+                )}
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {hiddenAccounts.length > 0 && (
@@ -3108,11 +3261,14 @@ export default function App() {
                     aria-expanded={showHiddenAccounts}
                     onClick={() => setShowHiddenAccounts(v => !v)}
                   >
-                    <EyeOff size={13} /> {showHiddenAccounts ? 'Hide' : 'Show'} Hidden Accounts ({hiddenAccounts.length})
+                    <EyeOff size={13} />{' '}
+                    {showHiddenAccounts
+                      ? tr(`Hide Hidden Accounts (${hiddenAccounts.length})`, `收起隐藏账户 (${hiddenAccounts.length})`)
+                      : tr(`Show Hidden Accounts (${hiddenAccounts.length})`, `显示隐藏账户 (${hiddenAccounts.length})`)}
                   </button>
                 )}
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => { setEditingAcct(null); setAcctModalOpen(true); }}>
-                  <Plus size={13} /> Add Manual Asset / Liability
+                  <Plus size={13} /> {tr('Add Manual Asset / Liability', '添加手动资产 / 负债')}
                 </button>
               </div>
             </div>
@@ -3154,7 +3310,7 @@ export default function App() {
                   {!collapsed && (
                     list.length === 0 ? (
                       <div style={{ padding: '14px 8px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
-                        No {def.label.toLowerCase()} accounts connected yet.
+                        {isZh ? `暂无已关联的${def.label}。` : `No ${def.label.toLowerCase()} accounts connected yet.`}
                       </div>
                     ) : (
                       list.map(a => {
@@ -3169,12 +3325,16 @@ export default function App() {
                                 <div className="tx-merchant">
                                   <span>{a.name}</span>
                                   {a.mask && <span className="badge badge-slate tabular">••{a.mask}</span>}
-                                  {a.source === 'merged' && <span className="badge badge-emerald">Live MCP</span>}
-                                  {a.is_manual && <span className="badge badge-amber">Manual</span>}
+                                  {a.source === 'merged' && <span className="badge badge-emerald">{tr('Live MCP', 'MCP 实时')}</span>}
+                                  {a.is_manual && <span className="badge badge-amber">{tr('Manual', '手动')}</span>}
                                 </div>
                                 <div className="tx-sub">
                                   {a.institution} · {a.subtype || a.type}
-                                  {a.credit_limit ? ` · Limit ${fmtMoney(a.credit_limit, true)} (${util}% used)` : ''}
+                                  {a.credit_limit
+                                    ? isZh
+                                      ? ` · 额度 ${fmtMoney(a.credit_limit, true)}（已用 ${util}%）`
+                                      : ` · Limit ${fmtMoney(a.credit_limit, true)} (${util}% used)`
+                                    : ''}
                                   {a.notes ? ` · ${a.notes}` : ''}
                                 </div>
                               </div>
@@ -3193,7 +3353,7 @@ export default function App() {
                               <button
                                 type="button"
                                 className="icon-btn"
-                                aria-label={`Edit ${a.name}`}
+                                aria-label={tr(`Edit ${a.name}`, `编辑 ${a.name}`)}
                                 onClick={(e) => { e.stopPropagation(); setEditingAcct(a); setAcctModalOpen(true); }}
                               >
                                 <Edit3 size={13} />
@@ -3227,9 +3387,9 @@ export default function App() {
                 >
                   <h2 className="card-title">
                     {showHiddenAccounts ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                    <EyeOff size={14} /> Hidden Accounts <span className="badge badge-slate tabular">{hiddenAccounts.length}</span>
+                    <EyeOff size={14} /> {tr('Hidden Accounts', '隐藏账户')} <span className="badge badge-slate tabular">{hiddenAccounts.length}</span>
                   </h2>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Excluded from Net Worth</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tr('Excluded from Net Worth', '不计入净资产')}</span>
                 </div>
                 {showHiddenAccounts && hiddenAccounts.map(a => {
                   const isLiab = a.account_group === 'credit' || a.account_group === 'loans';
@@ -3240,7 +3400,7 @@ export default function App() {
                           <div className="tx-merchant">
                             <span>{a.name}</span>
                             {a.mask && <span className="badge badge-slate tabular">••{a.mask}</span>}
-                            <span className="badge badge-slate">Hidden</span>
+                            <span className="badge badge-slate">{tr('Hidden', '已隐藏')}</span>
                           </div>
                           <div className="tx-sub">
                             {a.institution} · {a.subtype || a.type}
@@ -3255,13 +3415,13 @@ export default function App() {
                           type="button"
                           className="btn btn-primary btn-sm"
                           disabled={busy}
-                          aria-label={`Restore ${a.name}`}
+                          aria-label={tr(`Restore ${a.name}`, `恢复 ${a.name}`)}
                           onClick={(e) => {
                             e.stopPropagation();
-                            safeRunTool('app_update_account', { id: a.id, is_hidden: false }, `Restored ${a.name}`);
+                            safeRunTool('app_update_account', { id: a.id, is_hidden: false }, tr(`Restored ${a.name}`, `已恢复 ${a.name}`));
                           }}
                         >
-                          <RotateCcw size={12} /> Restore
+                          <RotateCcw size={12} /> {tr('Restore', '恢复')}
                         </button>
                       </div>
                     </div>
@@ -3273,32 +3433,32 @@ export default function App() {
             {/* Sync History */}
             <div className="card">
               <div className="card-header">
-                <h2 className="card-title">Sync History</h2>
+                <h2 className="card-title">{tr('Sync History', '同步记录')}</h2>
                 <button type="button" className="btn btn-sm" onClick={() => { setInsightsInitialTab('autosync'); setInsightsOpen(true); }}>
-                  Auto-Sync Settings
+                  {tr('Auto-Sync Settings', '自动同步设置')}
                 </button>
               </div>
               <HorizontalDragStrip
                 scrollClassName="table-wrap"
-                ariaLabel="Sync history table"
+                ariaLabel={tr('Sync history table', '同步历史记录表')}
                 ignoreInteractive
               >
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Source</th>
-                      <th>When</th>
-                      <th className="num">Accounts</th>
-                      <th className="num">Inserted</th>
-                      <th className="num">Deduped</th>
-                      <th>Status</th>
+                      <th>{tr('Source', '数据源')}</th>
+                      <th>{tr('When', '同步时间')}</th>
+                      <th className="num">{tr('Accounts', '账户数')}</th>
+                      <th className="num">{tr('Inserted', '新增交易')}</th>
+                      <th className="num">{tr('Deduped', '去重跳过')}</th>
+                      <th>{tr('Status', '状态')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {state.sync_runs.length === 0 ? (
                       <tr>
                         <td colSpan={6} style={{ textAlign: 'center', padding: 18, color: 'var(--text-muted)' }}>
-                          No sync runs recorded yet.
+                          {tr('No sync runs recorded yet.', '暂无同步记录。')}
                         </td>
                       </tr>
                     ) : (
@@ -3309,7 +3469,7 @@ export default function App() {
                           <td className="num tabular">{sr.accounts_upserted}</td>
                           <td className="num tabular">{sr.txs_inserted}</td>
                           <td className="num tabular">{sr.txs_deduped}</td>
-                          <td><span className="badge badge-emerald">{sr.checksum_ok ? 'Verified' : 'Warn'}</span></td>
+                          <td><span className="badge badge-emerald">{sr.checksum_ok ? tr('Verified', '已校验') : tr('Warn', '警告')}</span></td>
                         </tr>
                       ))
                     )}
@@ -3327,7 +3487,7 @@ export default function App() {
         const visibleCats = state.category_budgets.filter(c => {
           if (c.is_hidden && c.id !== quickCatTx.category_id) return false;
           if (!q) return true;
-          return `${c.name} ${c.parent_group || ''} ${c.id}`.toLowerCase().includes(q);
+          return `${c.name} ${catName(c)} ${c.parent_group || ''} ${groupName(c.parent_group)} ${c.id}`.toLowerCase().includes(q);
         });
         return (
           <div className="overlay center" {...quickCatDialog.overlayProps}>
@@ -3339,7 +3499,7 @@ export default function App() {
               onClick={e => e.stopPropagation()}
               role="dialog"
               aria-modal="true"
-              aria-label="Quick Change Category"
+              aria-label={tr('Quick Change Category', '快速修改分类')}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                 <div style={{ minWidth: 0, flex: 1 }}>
@@ -3353,21 +3513,21 @@ export default function App() {
                     }}
                     title={quickCatTx.merchant}
                   >
-                    Quick Categorize · {quickCatTx.merchant}
+                    {tr('Quick Categorize', '快速分类')} · {quickCatTx.merchant}
                   </h3>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                     {quickCatTx.date} · {fmtMoney(quickCatTx.amount)}
                   </div>
                 </div>
-                <button type="button" className="icon-btn" style={{ flexShrink: 0 }} onClick={() => setQuickCatTx(null)} aria-label="Close">×</button>
+                <button type="button" className="icon-btn" style={{ flexShrink: 0 }} onClick={() => setQuickCatTx(null)} aria-label={tr('Close', '关闭')}>×</button>
               </div>
               <div className="search-wrap">
                 <Search size={14} />
                 <input
                   className="input"
                   style={{ paddingTop: 6, paddingBottom: 6, fontSize: 12.5 }}
-                  aria-label="Filter categories"
-                  placeholder="Type to filter categories (Enter picks first)..."
+                  aria-label={tr('Filter categories', '筛选分类')}
+                  placeholder={tr('Type to filter categories (Enter picks first)...', '输入关键词筛选分类（回车选中首项）...')}
                   value={quickCatQuery}
                   onChange={e => setQuickCatQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -3384,7 +3544,7 @@ export default function App() {
               </div>
               {visibleCats.length === 0 ? (
                 <div style={{ padding: 16, textAlign: 'center', fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  No categories matching &ldquo;{quickCatQuery}&rdquo;.
+                  {isZh ? <>没有匹配「{quickCatQuery}」的分类。</> : <>No categories matching &ldquo;{quickCatQuery}&rdquo;.</>}
                 </div>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, maxHeight: 320, overflowY: 'auto' }}>
@@ -3399,12 +3559,12 @@ export default function App() {
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                       }}
-                      title={c.name}
+                      title={catName(c)}
                       onClick={() => handleQuickCategorize(quickCatTx, c)}
                     >
                       <span style={{ flexShrink: 0 }}>{c.emoji}</span>
                       <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {c.name}
+                        {catName(c)}
                       </span>
                     </button>
                   ))}
@@ -3430,32 +3590,36 @@ export default function App() {
             patch.excluded === false
           );
           const msg = isUnsplit
-            ? 'Restored original unsplit transaction'
+            ? tr('Restored original unsplit transaction', '已撤销拆分并恢复原交易')
             : patch.excluded === true
-              ? 'Transaction hidden (find under Excluded filter)'
+              ? tr('Transaction hidden (find under Excluded filter)', '交易已隐藏（可在「已隐藏」筛选中找回）')
               : patch.excluded === false
-                ? 'Transaction restored'
-                : 'Transaction updated';
+                ? tr('Transaction restored', '交易已恢复')
+                : tr('Transaction updated', '交易已更新');
           await runTool('app_update_transaction', patch, msg);
           if (isUnsplit) setSelectedTxId(null);
         }}
         onSplit={async (id, splits) => {
-          await runTool('app_split_transaction', { id, splits }, 'Transaction split saved');
+          await runTool('app_split_transaction', { id, splits }, tr('Transaction split saved', '交易拆分已保存'));
         }}
         onSplitFromReceipt={async (receiptId, txId) => {
-          await runTool('app_split_from_receipt', { receipt_id: receiptId, tx_id: txId }, 'Split transaction from order receipt');
+          await runTool('app_split_from_receipt', { receipt_id: receiptId, tx_id: txId }, tr('Split transaction from order receipt', '已按订单小票拆分交易'));
         }}
         onLinkReimbursement={async (reimbTxId, expenseTxId, amount) => {
-          await runTool('app_link_reimbursement', { reimbursement_tx_id: reimbTxId, expense_tx_id: expenseTxId, ...(amount ? { amount } : {}) }, 'Paired AA reimbursement');
+          await runTool('app_link_reimbursement', { reimbursement_tx_id: reimbTxId, expense_tx_id: expenseTxId, ...(amount ? { amount } : {}) }, tr('Paired AA reimbursement', '已关联 AA / 报销抵扣'));
         }}
         onUnlinkReimbursement={async (reimbTxId) => {
-          await runTool('app_unlink_reimbursement', { reimbursement_tx_id: reimbTxId }, 'Unlinked reimbursement');
+          await runTool('app_unlink_reimbursement', { reimbursement_tx_id: reimbTxId }, tr('Unlinked reimbursement', '已取消报销关联'));
         }}
         onCreateRule={async (rule) => {
-          await runTool('app_add_rule', rule, 'Auto-categorization rule created');
+          await runTool('app_add_rule', rule, tr('Auto-categorization rule created', '已创建自动分类规则'));
         }}
         onAskAgent={(tx) =>
-          askAgent(`Tell me about this transaction: ${tx.date} ${tx.merchant} (${fmtMoney(tx.amount)} on ${tx.account_name} ••${tx.account_mask}, category: ${tx.category?.name}). Is it normal for my spending?`)
+          askAgent(
+            isZh
+              ? `帮我分析这笔交易：${tx.date} ${tx.merchant}（金额 ${fmtMoney(tx.amount)}，账户 ${tx.account_name} ••${tx.account_mask}，分类 ${catName(tx.category || tx.category_id)}），在我的消费习惯中是否正常？`
+              : `Tell me about this transaction: ${tx.date} ${tx.merchant} (${fmtMoney(tx.amount)} on ${tx.account_name} ••${tx.account_mask}, category: ${tx.category?.name}). Is it normal for my spending?`
+          )
         }
       />
 
@@ -3466,7 +3630,7 @@ export default function App() {
         accounts={state.accounts}
         onClose={() => setAddTxOpen(false)}
         onCreate={async (payload) => {
-          await runTool('app_create_transaction', payload, 'Manual transaction added');
+          await runTool('app_create_transaction', payload, tr('Manual transaction added', '已添加手动交易'));
         }}
       />
 
@@ -3493,7 +3657,7 @@ export default function App() {
           }
         }}
         onResetRollover={async (catId, startMonth) => {
-          await runTool('app_update_category', { id: catId, rollover_start_month: startMonth, rollover_balance: 0 }, `Reset rollover starting ${startMonth}`);
+          await runTool('app_update_category', { id: catId, rollover_start_month: startMonth, rollover_balance: 0 }, tr(`Reset rollover starting ${startMonth}`, `已重置结转起点为 ${startMonth}`));
         }}
       />
 
@@ -3504,10 +3668,14 @@ export default function App() {
         paceMonth={state.pace_month}
         onClose={() => setCatModalOpen(false)}
         onSave={async (payload, isEdit) => {
-          await runTool(isEdit ? 'app_update_category' : 'app_create_category', payload, isEdit ? 'Category updated' : 'Category created');
+          await runTool(
+            isEdit ? 'app_update_category' : 'app_create_category',
+            payload,
+            isEdit ? tr('Category updated', '分类已更新') : tr('Category created', '分类已创建')
+          );
         }}
         onDelete={async (id) => {
-          await runTool('app_delete_category', { id }, 'Category deleted & transactions reassigned');
+          await runTool('app_delete_category', { id }, tr('Category deleted & transactions reassigned', '分类已删除，关联交易已重分配'));
         }}
       />
 
@@ -3520,7 +3688,11 @@ export default function App() {
         onSave={async (payload, isEdit) => {
           const next = await runTool(isEdit ? 'app_update_rule' : 'app_add_rule', payload);
           const applied = (next.last_action_result as any)?.applied_count ?? 0;
-          showToast(isEdit ? `Rule updated (${applied} txs matched)` : `Rule created & applied to ${applied} txs`);
+          showToast(
+            isEdit
+              ? tr(`Rule updated (${applied} txs matched)`, `规则已更新（匹配 ${applied} 笔交易）`)
+              : tr(`Rule created & applied to ${applied} txs`, `规则已创建并应用至 ${applied} 笔交易`)
+          );
         }}
       />
 
@@ -3530,16 +3702,16 @@ export default function App() {
         onClose={() => setAcctModalOpen(false)}
         onSave={async (payload, isEdit) => {
           const msg = payload.is_hidden === true
-            ? 'Account hidden (find under Hidden Accounts)'
+            ? tr('Account hidden (find under Hidden Accounts)', '账户已隐藏（可在「隐藏账户」中找回）')
             : payload.is_hidden === false
-              ? 'Account restored'
+              ? tr('Account restored', '账户已恢复')
               : isEdit
-                ? 'Account updated'
-                : 'Added to Net Worth';
+                ? tr('Account updated', '账户已更新')
+                : tr('Added to Net Worth', '已计入净资产');
           await runTool(isEdit ? 'app_update_account' : 'app_create_account', payload, msg);
         }}
         onDelete={async (id) => {
-          await runTool('app_delete_account', { id }, 'Account removed');
+          await runTool('app_delete_account', { id }, tr('Account removed', '账户已删除'));
         }}
       />
 
@@ -3563,31 +3735,39 @@ export default function App() {
         onImportReceipts={async (content) => {
           const next = await runTool('app_import_receipts', { content });
           const r: any = next.last_action_result;
-          showToast(r ? `Imported ${r.inserted} receipts, auto-matched ${r.matched}` : 'Receipts imported');
+          showToast(
+            r
+              ? tr(`Imported ${r.inserted} receipts, auto-matched ${r.matched}`, `已导入 ${r.inserted} 张小票，自动匹配 ${r.matched} 笔`)
+              : tr('Receipts imported', '小票已导入')
+          );
         }}
         onFetchGmail={async () => {
           if (bridge.isToolBlocked('app_fetch_gmail_receipts')) {
-            showToast('Gmail scan is disabled in local dev preview — open in Antigravity MCP App or paste receipt text.');
+            showToast(tr('Gmail scan is disabled in local dev preview — open in Antigravity MCP App or paste receipt text.', '本地预览模式下已禁用 Gmail 扫描 — 请在 Antigravity MCP App 中打开或手动粘贴订单文本。'));
             return;
           }
           const next = await runTool('app_fetch_gmail_receipts', { days: 30 });
           const r: any = next.last_action_result;
-          if (r && r.ok === false) showToast(r.hint || r.error || 'Gmail CLI unavailable — paste receipt or Ask AGY');
-          else showToast(r ? `Scanned ${r.emails_scanned ?? 0} Gmail emails · matched ${r.matched ?? 0}` : 'Gmail scan complete');
+          if (r && r.ok === false) showToast(r.hint || r.error || tr('Gmail CLI unavailable — paste receipt or Ask AGY', 'Gmail CLI 不可用 — 请粘贴订单或向 AGY 提问'));
+          else showToast(
+            r
+              ? tr(`Scanned ${r.emails_scanned ?? 0} Gmail emails · matched ${r.matched ?? 0}`, `已扫描 ${r.emails_scanned ?? 0} 封 Gmail 邮件 · 匹配 ${r.matched ?? 0} 笔`)
+              : tr('Gmail scan complete', 'Gmail 扫描完成')
+          );
         }}
         onMatchAll={async () => {
           const next = await runTool('app_match_receipts', {});
           const r: any = next.last_action_result;
-          showToast(`Fuzzy-matched ${r?.matched ?? 0} order receipts`);
+          showToast(tr(`Fuzzy-matched ${r?.matched ?? 0} order receipts`, `已模糊匹配 ${r?.matched ?? 0} 张订单小票`));
         }}
         onLinkReceipt={async (receiptId, txId) => {
-          await runTool('app_link_receipt', { receipt_id: receiptId, tx_id: txId }, 'Linked receipt to transaction');
+          await runTool('app_link_receipt', { receipt_id: receiptId, tx_id: txId }, tr('Linked receipt to transaction', '已将小票关联至交易'));
         }}
         onSplitFromReceipt={async (receiptId, txId) => {
-          await runTool('app_split_from_receipt', { receipt_id: receiptId, tx_id: txId }, 'Split transaction by receipt line items');
+          await runTool('app_split_from_receipt', { receipt_id: receiptId, tx_id: txId }, tr('Split transaction by receipt line items', '已按小票商品明细拆分交易'));
         }}
         onDeleteReceipt={async (id) => {
-          await runTool('app_delete_receipt', { id }, 'Deleted receipt');
+          await runTool('app_delete_receipt', { id }, tr('Deleted receipt', '小票已删除'));
         }}
         onAskAgent={askAgent}
       />
@@ -3601,36 +3781,36 @@ export default function App() {
         canAskAgent={caps.canMessage}
         onClose={() => setInsightsOpen(false)}
         onDismissAlert={async (key) => {
-          await runTool('app_dismiss_alert', { alert_key: key, dismissed: true }, 'Alert dismissed');
+          await runTool('app_dismiss_alert', { alert_key: key, dismissed: true }, tr('Alert dismissed', '提醒已忽略'));
         }}
         onRestoreAlerts={async () => {
-          await runTool('app_restore_alerts', {}, 'Restored dismissed alerts');
+          await runTool('app_restore_alerts', {}, tr('Restored dismissed alerts', '已恢复被忽略的提醒'));
         }}
         onUpdateAutoSync={async (patch) => {
-          await runTool('app_update_auto_sync', patch, 'Saved auto-sync schedule');
+          await runTool('app_update_auto_sync', patch, tr('Saved auto-sync schedule', '已保存自动同步计划'));
         }}
         onInstallScheduler={async () => {
           if (bridge.isToolBlocked('app_install_scheduler')) {
-            showToast('macOS LaunchAgent control is disabled in local dev preview.');
+            showToast(tr('macOS LaunchAgent control is disabled in local dev preview.', '本地预览模式下已禁用 macOS LaunchAgent 控制。'));
             return;
           }
-          await runTool('app_install_scheduler', {}, 'macOS LaunchAgent enabled');
+          await runTool('app_install_scheduler', {}, tr('macOS LaunchAgent enabled', 'macOS LaunchAgent 定时任务已开启'));
         }}
         onUninstallScheduler={async () => {
           if (bridge.isToolBlocked('app_uninstall_scheduler')) {
-            showToast('macOS LaunchAgent control is disabled in local dev preview.');
+            showToast(tr('macOS LaunchAgent control is disabled in local dev preview.', '本地预览模式下已禁用 macOS LaunchAgent 控制。'));
             return;
           }
-          await runTool('app_uninstall_scheduler', {}, 'macOS LaunchAgent disabled');
+          await runTool('app_uninstall_scheduler', {}, tr('macOS LaunchAgent disabled', 'macOS LaunchAgent 定时任务已关闭'));
         }}
         onRunAutoSync={async () => {
           if (bridge.isToolBlocked('app_run_auto_sync')) {
-            showToast('Background auto-sync is disabled in local dev preview.');
+            showToast(tr('Background auto-sync is disabled in local dev preview.', '本地预览模式下已禁用后台自动同步。'));
             return;
           }
           const next = await runTool('app_run_auto_sync', {});
           const r: any = next.last_action_result;
-          showToast(r?.notes || 'Background sync finished');
+          showToast(r?.notes || tr('Background sync finished', '后台同步已完成'));
         }}
         onAskAgent={askAgent}
         onNotify={showToast}
@@ -3663,7 +3843,11 @@ export default function App() {
             ...(opts?.invertSigns ? { invert_signs: true } : {}),
           });
           const r: any = next.last_import_result;
-          showToast(r ? `Imported ${r.inserted ?? 0} new, ${r.deduped ?? 0} deduped` : 'Import complete');
+          showToast(
+            r
+              ? tr(`Imported ${r.inserted ?? 0} new, ${r.deduped ?? 0} deduped`, `已导入 ${r.inserted ?? 0} 笔新交易，去重跳过 ${r.deduped ?? 0} 笔`)
+              : tr('Import complete', '导入完成')
+          );
         }}
       />
 
@@ -3672,14 +3856,22 @@ export default function App() {
         canMessage={caps.canMessage}
         onLookup={(snippet) => {
           closeAllOverlays();
-          askAgent(`Look up "${snippet}" in my Copilot Money ledger (${fmtMonthLabel(month, state.custom_start, state.custom_end)} · ${tab}) and explain what merchant or charge this is (search the web if needed).`);
+          askAgent(
+            isZh
+              ? `在我的 Copilot Money 账本（${fmtMonth(month, state.custom_start, state.custom_end)} · ${tab}）中查找「${snippet}」，说明这是什么商户或扣款（必要时可联网搜索）。`
+              : `Look up "${snippet}" in my Copilot Money ledger (${fmtMonth(month, state.custom_start, state.custom_end)} · ${tab}) and explain what merchant or charge this is (search the web if needed).`
+          );
         }}
         onAskWithSelection={(snippet) => {
           setSnippetContext(snippet, true);
         }}
         onAttachOnly={(snippet) => {
           setSnippetContext(snippet, false);
-          showToast(caps.canUpdateContext ? 'Attached selection to AGY chat context' : 'Selection attached to Command Bar');
+          showToast(
+            caps.canUpdateContext
+              ? tr('Attached selection to AGY chat context', '已将选中内容附加至 AGY 对话上下文')
+              : tr('Selection attached to Command Bar', '已将选中内容附加至底部命令栏')
+          );
         }}
         onNotify={showToast}
       />
@@ -3691,20 +3883,34 @@ export default function App() {
         onNotify={showToast}
         onLookup={(snippet) => {
           closeAllOverlays();
-          askAgent(`Look up "${snippet}" in my Copilot Money ledger (${fmtMonthLabel(month, state.custom_start, state.custom_end)} · ${tab}) and explain what merchant or charge this is (search the web if needed).`);
+          askAgent(
+            isZh
+              ? `在我的 Copilot Money 账本（${fmtMonth(month, state.custom_start, state.custom_end)} · ${tab}）中查找「${snippet}」，说明这是什么商户或扣款（必要时可联网搜索）。`
+              : `Look up "${snippet}" in my Copilot Money ledger (${fmtMonth(month, state.custom_start, state.custom_end)} · ${tab}) and explain what merchant or charge this is (search the web if needed).`
+          );
         }}
         onAskWithSelection={(snippet) => {
           setSnippetContext(snippet, true);
         }}
         onAttachOnly={(snippet) => {
           setSnippetContext(snippet, false);
-          showToast(caps.canUpdateContext ? 'Attached selection to AGY chat context' : 'Selection attached to Command Bar');
+          showToast(
+            caps.canUpdateContext
+              ? tr('Attached selection to AGY chat context', '已将选中内容附加至 AGY 对话上下文')
+              : tr('Selection attached to Command Bar', '已将选中内容附加至底部命令栏')
+          );
         }}
         onReviewTx={(tx) => {
           if (tx.excluded) {
             handleRestoreExcludedTx(tx);
           } else {
-            handleReview(tx, !tx.reviewed, tx.reviewed ? `Unmarked ${tx.merchant}` : `Reviewed ${tx.merchant}`);
+            handleReview(
+              tx,
+              !tx.reviewed,
+              tx.reviewed
+                ? tr(`Unmarked ${tx.merchant}`, `已取消审核 ${tx.merchant}`)
+                : tr(`Reviewed ${tx.merchant}`, `已审核 ${tx.merchant}`)
+            );
           }
         }}
       />
@@ -3722,14 +3928,17 @@ export default function App() {
         onClearAttachedText={() => setSnippetContext(null, false)}
         onSendMessage={sendCommandMessage}
         onBatchReview={async (ids) => {
-          await runTool('app_review_batch', { ids }, `Marked ${ids.length} transactions reviewed`);
+          await runTool('app_review_batch', { ids }, tr(`Marked ${ids.length} transactions reviewed`, `已批量审核 ${ids.length} 笔交易`));
           clearSelectedTxs();
         }}
         onBatchRecategorize={async (ids, categoryId, createRules) => {
           await runTool(
             'app_recategorize_batch',
             { ids, category_id: categoryId, create_rules: createRules },
-            `Updated ${ids.length} transactions${createRules ? ' & saved auto-rule' : ''}`
+            tr(
+              `Updated ${ids.length} transactions${createRules ? ' & saved auto-rule' : ''}`,
+              `已更新 ${ids.length} 笔交易${createRules ? '并保存自动规则' : ''}`
+            )
           );
           clearSelectedTxs();
         }}

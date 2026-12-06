@@ -1,5 +1,7 @@
 # AGY Copilot Money
 
+English | [简体中文](./README.zh-CN.md)
+
 A **local-first**, Copilot Money-style personal finance ledger and **MCP App** built for [Antigravity](https://antigravity.google). All balances, transactions, budgets, holdings, order receipts, and rules stay in a local SQLite database on your machine — never uploaded to third-party servers.
 
 ## Features
@@ -13,7 +15,7 @@ A **local-first**, Copilot Money-style personal finance ledger and **MCP App** b
 - **Investments vs. S&P 500**: Multi-brokerage holdings tracking, cross-brokerage asset-class allocation, per-account historical balance curves, and portfolio performance benchmarked against S&P 500 (`SPY`).
 - **Savings Goals & Manual Accounts**: Linked-account or manual savings goals, manual assets/liabilities, and historical net worth snapshots.
 - **Proactive Alerts, Digests & Auto-Sync**: Anomaly detection (over-budget, price hikes, duplicates), weekly/monthly Markdown & HTML digests, optional Gmail draft creation, macOS `launchd` LaunchAgent scheduling, and bidirectional Notion Finance Hub sync.
-- **Antigravity MCP App Bridge**: Single-file React 19 UI bundle (`dist/app.html`) running cleanly inside strict CSP `sandbox="allow-scripts"` iframes (`aux_pane` side pane or full-page view), supporting Light/Dark host themes, in-panel Command Bar, and text-selection context pills.
+- **Antigravity MCP App Bridge & Bilingual UI (`EN / 中文`)**: Single-file React 19 UI bundle (`dist/app.html`) running cleanly inside strict CSP `sandbox="allow-scripts"` iframes (`aux_pane` side pane or full-page view), supporting Light/Dark host themes, 1-click **English / 简体中文** language switching, in-panel Command Bar, and text-selection context pills.
 
 ## Architecture
 

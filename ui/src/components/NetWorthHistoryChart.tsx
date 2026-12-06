@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { TrendingUp, TrendingDown } from 'lucide-react';
 import type { NetWorthHistoryPoint } from '../types';
-import { fmtAxisMoney, fmtLiability, fmtMoney, fmtMonthLabel, fmtMonthShort } from '../format';
+import { fmtAxisMoney, fmtLiability, fmtMoney } from '../format';
+import { useI18n } from '../i18n';
 
 interface Props {
   history: NetWorthHistoryPoint[];
 }
 
 export const NetWorthHistoryChart: React.FC<Props> = ({ history }) => {
+  const { tr, fmtMonth, fmtMonthCompact } = useI18n();
   const [range, setRange] = useState<'3m' | '6m' | 'ytd' | 'all'>('all');
   const [showSplit, setShowSplit] = useState(false);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -74,13 +76,13 @@ export const NetWorthHistoryChart: React.FC<Props> = ({ history }) => {
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card-header">
         <div>
-          <h2 className="card-title">Net Worth History</h2>
+          <h2 className="card-title">{tr('Net Worth History', '净资产历史趋势')}</h2>
           <div className="card-subtitle">
-            <strong>{fmtMonthLabel(active.month)}</strong>: <strong className="tabular">{fmtMoney(active.net_worth)}</strong>
-            {' '}· Cash {fmtMoney(active.cash_total, true)} · Inv {fmtMoney(active.investments_total, true)}
-            {active.manual_assets_total > 0 ? ` · Assets ${fmtMoney(active.manual_assets_total, true)}` : ''}
-            {' '}· Debt {fmtLiability(activeDebt, true)}
-            {active.estimated ? ' (reconstructed)' : ' (snapshot)'}
+            <strong>{fmtMonth(active.month)}</strong>: <strong className="tabular">{fmtMoney(active.net_worth)}</strong>
+            {' '}· {tr('Cash', '现金')} {fmtMoney(active.cash_total, true)} · {tr('Inv', '投资')} {fmtMoney(active.investments_total, true)}
+            {active.manual_assets_total > 0 ? ` · ${tr('Assets', '资产')} ${fmtMoney(active.manual_assets_total, true)}` : ''}
+            {' '}· {tr('Debt', '负债')} {fmtLiability(activeDebt, true)}
+            {active.estimated ? tr(' (reconstructed)', '（历史推算）') : tr(' (snapshot)', '（实时快照）')}
           </div>
         </div>
 
@@ -96,9 +98,9 @@ export const NetWorthHistoryChart: React.FC<Props> = ({ history }) => {
             className={`btn btn-sm ${showSplit ? 'btn-primary' : ''}`}
             onClick={() => setShowSplit(v => !v)}
           >
-            {showSplit ? 'Assets / Debt On' : 'Assets vs Debt'}
+            {showSplit ? tr('Assets / Debt On', '资产/负债对比：开') : tr('Assets vs Debt', '资产 vs 负债')}
           </button>
-          <div className="month-pills" role="group" aria-label="Net worth range">
+          <div className="month-pills" role="group" aria-label={tr('Net worth range', '净资产时间范围')}>
             {(['3m', '6m', 'ytd', 'all'] as const).map(r => (
               <button
                 key={r}
@@ -107,7 +109,7 @@ export const NetWorthHistoryChart: React.FC<Props> = ({ history }) => {
                 className={`pill-btn ${range === r ? 'active' : ''}`}
                 onClick={() => setRange(r)}
               >
-                {r.toUpperCase()}
+                {r === '3m' ? tr('3M', '近3月') : r === '6m' ? tr('6M', '近6月') : r === 'ytd' ? tr('YTD', '今年') : tr('ALL', '全部')}
               </button>
             ))}
           </div>
@@ -186,7 +188,7 @@ export const NetWorthHistoryChart: React.FC<Props> = ({ history }) => {
               />
               {showLbl && (
                 <text x={xOf(i)} y={H - 8} textAnchor={anchor} fontSize="10" fill="var(--text-muted)">
-                  {fmtMonthShort(d.month)}
+                  {fmtMonthCompact(d.month)}
                 </text>
               )}
             </g>

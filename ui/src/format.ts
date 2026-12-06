@@ -25,31 +25,41 @@ export function fmtAxisMoney(val: number | null | undefined): string {
   return `${sign}$${Math.round(abs)}`;
 }
 
-export function fmtMonthLabel(ym: string, customStart?: string | null, customEnd?: string | null): string {
-  if (ym === '30d') return 'Last 30d';
-  if (ym === 'all') return 'All Time';
+export function fmtMonthLabel(
+  ym: string,
+  customStart?: string | null,
+  customEnd?: string | null,
+  lang: 'en' | 'zh' = 'en'
+): string {
+  if (ym === '30d') return lang === 'zh' ? '近30天' : 'Last 30d';
+  if (ym === 'all') return lang === 'zh' ? '全部时间' : 'All Time';
   if (ym === 'custom') {
     if (customStart && customEnd) return `${customStart} → ${customEnd}`;
-    return 'Custom Range';
+    return lang === 'zh' ? '自定义范围' : 'Custom Range';
   }
   const [y, m] = String(ym || '').split('-').map(Number);
   if (!y || !m) return ym || '';
+  if (lang === 'zh') return `${y}年${m}月`;
   const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${names[m - 1]} ${y}`;
 }
 
-export function fmtMonthShort(ym: string): string {
+export function fmtMonthShort(ym: string, lang: 'en' | 'zh' = 'en'): string {
   const [y, m] = String(ym || '').split('-').map(Number);
   if (!y || !m) return ym || '';
+  if (lang === 'zh') return `${String(y).slice(-2)}/${m}月`;
   const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${names[m - 1]} '${String(y).slice(-2)}`;
 }
 
-export function fmtShortDate(iso: string): string {
+export function fmtShortDate(iso: string, lang: 'en' | 'zh' = 'en'): string {
   if (!iso) return '';
   const parts = iso.slice(0, 10).split('-').map(Number);
   if (parts.length !== 3) return iso;
   const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  if (lang === 'zh') {
+    return dt.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short', timeZone: 'UTC' });
+  }
   return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', weekday: 'short', timeZone: 'UTC' });
 }
 
