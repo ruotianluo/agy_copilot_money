@@ -182,6 +182,21 @@ export interface BrokerageGroup {
   accounts: BrokerageAccountSummary[];
 }
 
+export interface RealizedPnlSummary {
+  as_of: string;
+  source?: string;
+  computed?: boolean;
+  actual_ytd_gain?: number;
+  actual_ytd_twr_pct?: number;
+  ytd_gain: number;
+  ytd_rate_pct?: number;
+  three_month_gain?: number;
+  three_month_rate_pct?: number;
+  recent_30d_gain?: number;
+  recent_window_label?: string;
+  accounts_covered?: string[];
+}
+
 export interface InvestmentsPanorama {
   total_value: number;
   holdings_market_value: number;
@@ -189,6 +204,7 @@ export interface InvestmentsPanorama {
   holdings_unrealized_pnl: number;
   holdings_unrealized_pnl_pct: number;
   holdings_day_change: number;
+  realized_pnl?: RealizedPnlSummary | null;
   portfolio_return_pct: number;
   sp500_return_pct: number;
   alpha_pct: number;

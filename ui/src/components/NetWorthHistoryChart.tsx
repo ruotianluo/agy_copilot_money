@@ -19,11 +19,13 @@ export const NetWorthHistoryChart: React.FC<Props> = ({ history }) => {
   }, [range]);
 
   const data = useMemo(() => {
-    if (range === '3m') return history.slice(-3);
-    if (range === '6m') return history.slice(-6);
+    if (range === '3m') return history.slice(-4);
+    if (range === '6m') return history.slice(-7);
     if (range === 'ytd') {
       const yr = history[history.length - 1]?.month?.slice(0, 4);
-      return yr ? history.filter(p => p.month.startsWith(yr)) : history;
+      if (!yr) return history;
+      const prevDec = `${Number(yr) - 1}-12`;
+      return history.filter(p => p.month === prevDec || p.month.startsWith(yr));
     }
     return history;
   }, [history, range]);

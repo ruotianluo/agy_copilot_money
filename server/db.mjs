@@ -935,14 +935,20 @@ export function computeNetWorthHistory(db, accounts, allTxs, asOf = getTodayIso(
 
   const spBench = getMeta(db, 'sp500_benchmark', null);
   const hmr = getMeta(db, 'holdings_monthly_returns', null);
-  let invIndexMap = buildSp500IndexMap(months, spBench);
-  if (invIndexMap.size === 0 && hmr && typeof hmr.monthly_returns === 'object') {
-    invIndexMap = buildSp500IndexMap(months, hmr.monthly_returns);
+  // Prefer actual portfolio monthly returns (incl. order-based MTM when present) before falling back to S&P 500
+  let invIndexMap =
+    hmr && typeof hmr.monthly_returns === 'object'
+      ? buildSp500IndexMap(months, hmr.monthly_returns)
+      : new Map();
+  if (invIndexMap.size === 0) {
+    invIndexMap = buildSp500IndexMap(months, spBench);
   }
 
   const monthlySeries = new Array(months.length);
   let runCash = cashNow;
   let runInv = invNow;
+  const cashFloor = Math.min(30000, Math.round(cashNow * 0.25));
+  const cashCap = Math.max(cashNow * 1.5, 250000);
 
   for (let i = months.length - 1; i >= 0; i--) {
     const ym = months[i];
@@ -979,15 +985,36 @@ export function computeNetWorthHistory(db, accounts, allTxs, asOf = getTodayIso(
         estimated: i !== months.length - 1,
       };
     }
+    // Conserve 100% of net monthly cash flow (income - spending):
+    // excess savings above operating cash flow into investments, so walking backward
+    // removes those brokerage contributions BEFORE un-compounding monthly investment returns.
     const delta = monthlyCashDelta[ym] || 0;
-    runCash = Math.max(0, round2(runCash - delta * 0.5));
+    let nextCash = round2(runCash - delta);
+    let invContrib = 0;
+    if (runInv > 0) {
+      if (delta > 0 && nextCash < cashFloor) {
+        const cashDrop = Math.max(0, round2(runCash - cashFloor));
+        invContrib = round2(delta - cashDrop);
+        nextCash = round2(runCash - cashDrop);
+      } else if (delta < 0 && nextCash > cashCap) {
+        const cashAdd = Math.max(0, round2(cashCap - runCash));
+        invContrib = round2(delta + cashAdd);
+        nextCash = round2(cashCap);
+      }
+    }
+    runCash = Math.max(0, nextCash);
+    const invBeforeReturn = Math.max(0, round2(runInv - invContrib));
     if (i > 0 && invIndexMap.size > 0) {
       const curLvl = invIndexMap.get(ym);
       const prevLvl = invIndexMap.get(months[i - 1]);
       if (curLvl !== undefined && prevLvl !== undefined && curLvl > 0) {
         const ratio = prevLvl / curLvl;
-        runInv = Math.max(0, round2(runInv * ratio));
+        runInv = Math.max(0, round2(invBeforeReturn * ratio));
+      } else {
+        runInv = invBeforeReturn;
       }
+    } else {
+      runInv = invBeforeReturn;
     }
   }
 
@@ -1057,7 +1084,7 @@ export function computeInvestmentsPanorama(db, accounts, holdings, netWorthMonth
     const dChg = Number(h.day_change || 0);
     const isCashHolding = String(h.asset_class || '').toLowerCase() === 'cash';
     totalHoldingsMV += mv;
-    if (!isCashHolding) {
+    if (!isCashHolding && basis > 0) {
       totalHoldingsBasis += basis;
       totalHoldingsPnl += pnl;
     }
@@ -1234,10 +1261,12 @@ export function computeInvestmentsPanorama(db, accounts, holdings, netWorthMonth
     portfolioReturnPct = lastPerf.portfolio_pct;
     sp500ReturnPct = hasBench ? lastPerf.sp500_pct : 0;
     alphaPct = hasBench ? round2(portfolioReturnPct - sp500ReturnPct) : 0;
-    methodologyNote = hasBench
-      ? 'Tracked Robinhood equities/ETFs backtest (current weights, dividend-adjusted) vs real SPY'
-      : 'Tracked Robinhood equities/ETFs backtest (current weights, dividend-adjusted)';
+    methodologyNote = hmr.note || (hasBench
+      ? 'Static-weight backtest of tracked equities/ETFs (dividend-adjusted; excludes trade timing & realized P&L) vs real SPY'
+      : 'Static-weight backtest of tracked equities/ETFs (dividend-adjusted; excludes trade timing & realized P&L)');
   }
+
+  const realizedPnl = getMeta(db, 'realized_pnl', null);
 
   const brokerageSummary = [];
   const byInst = new Map();
@@ -1270,6 +1299,7 @@ export function computeInvestmentsPanorama(db, accounts, holdings, netWorthMonth
     holdings_unrealized_pnl: round2(totalHoldingsPnl),
     holdings_unrealized_pnl_pct: totalHoldingsBasis > 0 ? round2((totalHoldingsPnl / totalHoldingsBasis) * 100) : 0,
     holdings_day_change: round2(totalDayChange),
+    realized_pnl: realizedPnl,
     portfolio_return_pct: portfolioReturnPct,
     sp500_return_pct: sp500ReturnPct,
     alpha_pct: alphaPct,

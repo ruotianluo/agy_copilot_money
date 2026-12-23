@@ -37,6 +37,27 @@ const PLAID_CATEGORY_MAP = {
   gifts_donations: 'gifts_donations',
 };
 
+function mapPlaidCategory(origCat) {
+  const c = String(origCat || '').toLowerCase().trim();
+  if (!c) return 'other';
+  if (PLAID_CATEGORY_MAP[c]) return PLAID_CATEGORY_MAP[c];
+  // Plaid v2 Personal Finance Categories (used by Muse / Plaid API v2)
+  if (c.includes('grocer') || c.includes('supermarket')) return 'groceries';
+  if (c.startsWith('food_and_drink')) return 'dining';
+  if (c.startsWith('transportation')) return 'transportation';
+  if (c.startsWith('travel')) return 'travel';
+  if (c.startsWith('entertainment')) return 'entertainment';
+  if (c.startsWith('medical') || c.startsWith('personal_care')) return 'health_wellness';
+  if (c.includes('childcare') || c.includes('education') || c.includes('school')) return 'kids_education';
+  if (c.startsWith('rent_and_utilities_rent')) return 'housing';
+  if (c.startsWith('rent_and_utilities')) return 'bills_utilities';
+  if (c.startsWith('general_merchandise')) return 'shopping';
+  if (c.startsWith('home_improvement') || c.startsWith('general_services')) return 'services';
+  if (c.includes('tax_payment')) return 'taxes';
+  if (c.includes('donation') || c.includes('charity')) return 'gifts_donations';
+  return 'other';
+}
+
 function normText(s) {
   return String(s || '')
     .toLowerCase()
@@ -130,16 +151,24 @@ export function classifyTransaction(rules, { rawMerchant, amount, originalCatego
   const matchesSelfTransfer = selfTransferPatterns.some(pat => pat && rawLower.includes(String(pat).toLowerCase()));
 
   let merchant = cleanMerchantDisplay(rawMerchant);
-  let categoryId = PLAID_CATEGORY_MAP[origCat] || 'other';
+  let categoryId = mapPlaidCategory(origCat);
   let txType = 'regular';
   let isRecurring = 0;
   let addedTags = [];
 
-  // Source-level type classification
-  if (['buy', 'sell', 'margin expense'].includes(origCat) || /^(buy|sell)\s+\d+/i.test(rawLower) || rawLower.includes('monthly margin used')) {
+  // Source-level type classification (supports Plaid v1 short names + Plaid v2 / Muse taxonomy)
+  if (
+    ['buy', 'sell', 'margin expense', 'dividend'].includes(origCat) ||
+    origCat.startsWith('investment_') ||
+    (accountGroup === 'investments' && ['deposit', 'withdrawal', 'fee', 'cash'].includes(origCat)) ||
+    /^(buy|sell)\s+\d+/i.test(rawLower) ||
+    rawLower.includes('monthly margin used')
+  ) {
     txType = 'investment';
   } else if (
     ['transfers', 'transfer'].includes(origCat) ||
+    origCat.startsWith('transfer_') ||
+    origCat.startsWith('loan_payments_credit_card_payment') ||
     rhT === 'CREDIT_CARD_PAYMENT' ||
     rhT === 'ROBINHOOD_TRANSFER' ||
     rhT === 'PAYMENT' ||
@@ -152,6 +181,7 @@ export function classifyTransaction(rules, { rawMerchant, amount, originalCatego
     txType = 'transfer';
   } else if (
     origCat === 'interest' ||
+    origCat.startsWith('income_') ||
     rhT === 'INTEREST' ||
     (accountGroup === 'cash' && origCat === 'income') ||
     /\b(payroll|direct deposit|interest earned|paid_interest|interest payment|expensepay)\b/i.test(rawLower)
@@ -555,6 +585,75 @@ export function ingestChatGPTJson(db, payload, { txSource = 'chatgpt', syncSourc
       accountsUpserted++;
     }
 
+    // Optional Plaid/ChatGPT itemized holdings (non-Robinhood brokerages like Chase, Wealthfront, Schwab)
+    let holdingsUpserted = 0;
+    if (Array.isArray(payload.holdings) && payload.holdings.length > 0) {
+      const BOND_ETFS = new Set(['VCIT', 'SCHP', 'LQD', 'BND', 'SGOV', 'AGG', 'TLT', 'TIP', 'VBTLX', 'BSV', 'BIV', 'MUB', 'SHY', 'IEF', 'BIL']);
+      const INTL_SYMS = new Set(['IEMG', 'SCHF', 'VEA', 'VWO', 'VXUS', 'EFA', 'TSM', 'BABA', 'ASML', 'IXUS', 'IEFA', 'EEM']);
+      const upsertPlaidHolding = db.prepare(`
+        INSERT INTO holdings (
+          id, account_id, account_mask, brokerage, region, symbol, name, asset_class, quantity, avg_cost, last_price, prev_close,
+          market_value, cost_basis, unrealized_pnl, unrealized_pnl_pct, day_change, day_change_pct, is_manual, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          account_id = COALESCE(excluded.account_id, holdings.account_id),
+          account_mask = excluded.account_mask,
+          brokerage = excluded.brokerage,
+          region = excluded.region,
+          asset_class = excluded.asset_class,
+          name = excluded.name,
+          quantity = excluded.quantity,
+          avg_cost = excluded.avg_cost,
+          last_price = excluded.last_price,
+          prev_close = excluded.prev_close,
+          market_value = excluded.market_value,
+          cost_basis = excluded.cost_basis,
+          unrealized_pnl = excluded.unrealized_pnl,
+          unrealized_pnl_pct = excluded.unrealized_pnl_pct,
+          day_change = excluded.day_change,
+          day_change_pct = excluded.day_change_pct,
+          updated_at = excluded.updated_at
+      `);
+      for (const h of payload.holdings) {
+        const inst = String(h.institution || 'Brokerage').trim();
+        // Skip Robinhood holdings here so live Robinhood MCP quotes/lots remain authoritative
+        if (inst.toLowerCase().includes('robinhood') && !h.force_include) continue;
+        const rawSym = String(h.symbol || '').trim().toUpperCase();
+        if (!rawSym || rawSym === 'NULL' || rawSym === 'N/A') continue;
+        const qty = Number(h.quantity || 0);
+        if (!Number.isFinite(qty) || qty <= 0) continue;
+        const mask = String(h.mask || h.account_mask || '').replace(/[^0-9]/g, '').slice(-4);
+        const acct = findAccount(db, { institution: inst, name: h.account_name, mask });
+        if (acct?.is_hidden) continue;
+
+        const isCash = rawSym === 'CUR:USD' || rawSym === 'QACDS' || rawSym === 'CASH' || String(h.asset_class || '').toLowerCase() === 'cash';
+        const sym = isCash ? 'CASH' : rawSym;
+        const mv = round2(Number(h.market_value ?? (qty * Number(h.last_price || 0))));
+        if (isCash && mv < 1) continue;
+        const px = Number(h.last_price || (qty > 0 ? mv / qty : 0));
+        const prev = Number(h.prev_close ?? px);
+        const hasBasis = !isCash && h.cost_basis != null && Number(h.cost_basis) > 0;
+        const basis = isCash ? mv : (hasBasis ? round2(Number(h.cost_basis)) : 0);
+        const avg = isCash ? 1 : (hasBasis ? round2(Number(h.avg_cost ?? (basis / qty))) : 0);
+        const pnl = hasBasis ? round2(mv - basis) : 0;
+        const pnlPct = hasBasis && basis > 0 ? round2((pnl / basis) * 100) : 0;
+        const dayChg = isCash ? 0 : round2((px - prev) * qty);
+        const dayPct = !isCash && prev > 0 ? round2(((px - prev) / prev) * 100) : 0;
+        const rawCls = String(h.asset_class || 'equity').toLowerCase();
+        const assetCls = isCash ? 'cash' : (BOND_ETFS.has(sym) ? 'bond' : (rawCls === 'etf' ? 'etf' : (rawCls === 'bond' ? 'bond' : 'equity')));
+        const region = isCash ? 'us' : (INTL_SYMS.has(sym) ? 'international' : 'us');
+        const instSlug = normText(inst).replace(/\s+/g, '_');
+        const hid = `${instSlug}_${mask || 'acct'}::${sym}`;
+
+        upsertPlaidHolding.run(
+          hid, acct?.id || null, mask, inst, region, sym,
+          isCash ? 'Brokerage Cash' : String(h.name || sym).trim(),
+          assetCls, qty, avg, px, prev, mv, basis, pnl, pnlPct, dayChg, dayPct, now
+        );
+        holdingsUpserted++;
+      }
+    }
+
     let inserted = 0;
     let updated = 0;
     let deduped = 0;
@@ -749,7 +848,7 @@ export function ingestChatGPTJson(db, payload, { txSource = 'chatgpt', syncSourc
       VALUES (?, ?, 'ok', ?, ?, ?, ?, ?, ?, ?)
     `).run(uid('sync'), syncSource, accountsUpserted, inserted, updated, deduped, checksumOk, checksumNote, now);
 
-    return { source: syncSource, accounts_upserted: accountsUpserted, inserted, updated, deduped, checksum_ok: Boolean(checksumOk), notes: checksumNote };
+    return { source: syncSource, accounts_upserted: accountsUpserted, holdings_upserted: holdingsUpserted, inserted, updated, deduped, checksum_ok: Boolean(checksumOk), notes: checksumNote };
   });
 }
 
@@ -1240,6 +1339,27 @@ export function ingestRobinhoodSnapshot(db, payload) {
       }
     }
 
+    if (payload.realized_pnl && typeof payload.realized_pnl === 'object') {
+      setMeta(db, 'realized_pnl', { ...payload.realized_pnl, as_of: payload.realized_pnl.as_of || asOf, source: 'robinhood-trading-mcp' });
+    }
+    // Recompute order-based MTM YTD automatically whenever live Robinhood holdings update
+    const cachedMtmInputs = getMeta(db, 'mtm_order_inputs', null);
+    if (cachedMtmInputs && typeof cachedMtmInputs === 'object') {
+      const updatedMtm = computeOrderBasedMtmPerformance(db, { ...cachedMtmInputs, as_of: asOf });
+      const prevRp = getMeta(db, 'realized_pnl', {}) || {};
+      setMeta(db, 'realized_pnl', {
+        ...prevRp,
+        as_of: asOf,
+        source: 'order-based-mtm',
+        computed: true,
+        actual_ytd_gain: updatedMtm.computed_ytd_pnl,
+        actual_ytd_twr_pct: updatedMtm.ytd_twr_pct,
+        breakdown: updatedMtm.breakdown,
+        top_losers: updatedMtm.top_losers,
+        top_winners: updatedMtm.top_winners,
+      });
+    }
+
     if (accountsUpserted > 0) {
       recordNetWorthSnapshot(db, asOf, 'robinhood');
     }
@@ -1502,11 +1622,319 @@ export function recordNetWorthSnapshot(db, asOf = getTodayIso(), source = 'snaps
   return true;
 }
 
+/**
+ * Compute true Mark-to-Market YTD P&L and month-by-month Modified Dietz returns for a brokerage
+ * directly from raw filled orders, split/dividend-adjusted historical prices, and live holdings
+ * (with automatic fallback to realized+unrealized for mid-year IPOs lacking a prior-year-end price).
+ */
+export function computeOrderBasedMtmPerformance(db, params = {}) {
+  const asOf = String(params.asOf || params.as_of || getTodayIso()).slice(0, 10);
+  const year = Number(params.year || asOf.slice(0, 4));
+  const yearPrefix = `${year}-`;
+  const prevYm = `${year - 1}-12`;
+  const curYm = asOf.slice(0, 7);
+  const brokerage = String(params.brokerage || 'Robinhood');
+  const equityOrders = Array.isArray(params.equity_orders) ? params.equity_orders : [];
+  const cryptoOrders = Array.isArray(params.crypto_orders) ? params.crypto_orders : [];
+  const realizedTrades = Array.isArray(params.realized_trades) ? params.realized_trades : [];
+  const monthEndPricesSplit = params.month_end_prices_split && typeof params.month_end_prices_split === 'object'
+    ? params.month_end_prices_split
+    : {};
+  const prevYearEndPricesAll = params.prev_year_end_prices_all && typeof params.prev_year_end_prices_all === 'object'
+    ? params.prev_year_end_prices_all
+    : {};
+  const cryptoPrevYearEndPrices = params.crypto_prev_year_end_prices && typeof params.crypto_prev_year_end_prices === 'object'
+    ? params.crypto_prev_year_end_prices
+    : {};
+
+  const round6 = (n) => Math.round(Number(n || 0) * 1e6) / 1e6;
+
+  // Live open holdings for this brokerage from SQLite
+  const dbHoldings = db.prepare(`
+    SELECT h.* FROM holdings h
+    WHERE lower(COALESCE(h.brokerage, '')) = lower(?)
+      AND lower(COALESCE(h.asset_class, '')) != 'cash'
+      AND (h.account_id IS NULL OR NOT EXISTS (SELECT 1 FROM accounts ha WHERE ha.id = h.account_id AND ha.is_hidden = 1))
+  `).all(brokerage);
+
+  const curEqMap = {};
+  const curCryptoMap = {};
+  for (const h of dbHoldings) {
+    const sym = String(h.symbol || '').toUpperCase();
+    if (!sym) continue;
+    if (String(h.asset_class || '').toLowerCase() === 'crypto') {
+      curCryptoMap[sym] = h;
+    } else {
+      curEqMap[sym] = h;
+    }
+  }
+
+  // Filter & group equity orders in target year
+  const yrOrders = equityOrders.filter(o => {
+    const dt = String(o.created_at || o.date || '').slice(0, 10);
+    const side = String(o.side || '').toLowerCase();
+    return dt.startsWith(yearPrefix) && dt <= asOf && (side === 'buy' || side === 'sell');
+  });
+
+  const bySym = {};
+  const ordersByYm = {};
+  const firstOrderYmBySym = {};
+  for (const o of yrOrders) {
+    const sym = String(o.symbol || '').toUpperCase();
+    if (!sym) continue;
+    const side = String(o.side || '').toLowerCase();
+    const qty = Number(o.cumulative_quantity ?? o.quantity ?? 0);
+    const px = Number(o.average_price ?? o.price ?? 0);
+    if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(px) || px < 0) continue;
+    const val = qty * px;
+    const ym = String(o.created_at || o.date || '').slice(0, 7);
+    if (!bySym[sym]) bySym[sym] = { buyQty: 0, buyVal: 0, sellQty: 0, sellVal: 0 };
+    if (side === 'buy') { bySym[sym].buyQty += qty; bySym[sym].buyVal += val; }
+    else { bySym[sym].sellQty += qty; bySym[sym].sellVal += val; }
+    if (!ordersByYm[ym]) ordersByYm[ym] = [];
+    ordersByYm[ym].push({ sym, side, qty, val });
+    if (!firstOrderYmBySym[sym] || ym < firstOrderYmBySym[sym]) firstOrderYmBySym[sym] = ym;
+  }
+
+  // Group realized trades (from broker realized P&L history) by symbol for IPO fallback & tax realized stats
+  const realizedBySym = {};
+  let taxRealizedYtd = 0;
+  let recent30dRealized = 0;
+  const recentCutoff = (() => {
+    const d = new Date(`${asOf}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 30);
+    return d.toISOString().slice(0, 10);
+  })();
+  for (const t of realizedTrades) {
+    const dt = String(t.timestamp || t.date || '').slice(0, 10);
+    if (!dt.startsWith(yearPrefix) || dt > asOf) continue;
+    const sym = String(t.symbol || '').toUpperCase();
+    const rg = Number(t.realized_gain || 0);
+    if (!Number.isFinite(rg)) continue;
+    taxRealizedYtd += rg;
+    if (dt >= recentCutoff) recent30dRealized += rg;
+    if (sym) realizedBySym[sym] = (realizedBySym[sym] || 0) + rg;
+  }
+
+  const allEqSyms = [...new Set([...Object.keys(bySym), ...Object.keys(curEqMap)])];
+  let eqPricePnl = 0;
+  let ipoPnl = 0;
+  let divEst = 0;
+  const perSymbol = [];
+  const syntheticIpoAcquisitions = []; // { ym, sym, qty, cost }
+
+  for (const sym of allEqSyms) {
+    const o = bySym[sym] || { buyQty: 0, buyVal: 0, sellQty: 0, sellVal: 0 };
+    const cur = curEqMap[sym] || null;
+    const endQty = Number(cur?.quantity || 0);
+    const endPx = cur
+      ? Number(cur.last_price || (endQty > 0 ? Number(cur.market_value || 0) / endQty : 0))
+      : Number(monthEndPricesSplit[sym]?.[curYm] || 0);
+    const endVal = endQty * endPx;
+    const pStartSplit = Number(monthEndPricesSplit[sym]?.[prevYm] || 0);
+
+    if (pStartSplit <= 0) {
+      // Mid-year IPO / newly listed security (no prior-year-end price):
+      // All shares were acquired during target year (including IPO Access allocations outside regular orders).
+      const openCost = Number(cur?.cost_basis || 0);
+      const openUnreal = cur ? (endVal - openCost) : 0;
+      const symRealized = realizedBySym[sym] !== undefined ? realizedBySym[sym] : (o.sellVal - o.buyVal);
+      const symMtm = round2(symRealized + openUnreal);
+      ipoPnl += symMtm;
+      perSymbol.push({ symbol: sym, ytd_pnl: symMtm, is_ipo: true });
+
+      const missingQty = round6(endQty - o.buyQty + o.sellQty);
+      if (missingQty > 0.0001) {
+        const missingCost = Math.max(0, round2(o.sellVal - symRealized + openCost - o.buyVal));
+        syntheticIpoAcquisitions.push({
+          ym: firstOrderYmBySym[sym] || curYm,
+          sym,
+          qty: missingQty,
+          cost: missingCost,
+        });
+      }
+      continue;
+    }
+
+    const startQty = Math.max(0, round6(endQty - o.buyQty + o.sellQty));
+    const startVal = startQty * pStartSplit;
+    const symPricePnl = round2((endVal - startVal) + (o.sellVal - o.buyVal));
+    eqPricePnl += symPricePnl;
+
+    // Estimate cash dividends paid in target year via split-only vs split+dividend adjusted prev-year-end price
+    let symDiv = 0;
+    const pStartAll = Number(prevYearEndPricesAll[sym] || 0);
+    if (pStartAll > 0 && pStartSplit > pStartAll) {
+      const avgQty = (startQty + endQty) / 2;
+      symDiv = round2(avgQty * (pStartSplit - pStartAll));
+      divEst += symDiv;
+    }
+    perSymbol.push({ symbol: sym, ytd_pnl: round2(symPricePnl + symDiv), is_ipo: false });
+  }
+
+  // Crypto orders in target year (e.g. BTC)
+  let cryptoPnl = 0;
+  const cryptoBySym = {};
+  for (const c of cryptoOrders) {
+    const dt = String(c.created_at || c.date || '').slice(0, 10);
+    if (!dt.startsWith(yearPrefix) || dt > asOf) continue;
+    const sym = String(c.currency_code || c.symbol || '').toUpperCase().replace(/-USD$/, '');
+    const side = String(c.side || '').toLowerCase();
+    const qty = Number(c.cumulative_quantity ?? c.quantity ?? 0);
+    const val = Number(c.net_rounded_executed_notional ?? c.rounded_executed_notional ?? (qty * Number(c.average_price || 0)));
+    if (!sym || qty <= 0) continue;
+    if (!cryptoBySym[sym]) cryptoBySym[sym] = { buyQty: 0, buyVal: 0, sellQty: 0, sellVal: 0 };
+    if (side === 'buy') { cryptoBySym[sym].buyQty += qty; cryptoBySym[sym].buyVal += val; }
+    else if (side === 'sell') { cryptoBySym[sym].sellQty += qty; cryptoBySym[sym].sellVal += val; }
+  }
+  for (const sym of new Set([...Object.keys(cryptoBySym), ...Object.keys(curCryptoMap)])) {
+    const o = cryptoBySym[sym] || { buyQty: 0, buyVal: 0, sellQty: 0, sellVal: 0 };
+    const cur = curCryptoMap[sym] || null;
+    const endQty = Number(cur?.quantity || 0);
+    const endVal = Number(cur?.market_value || 0);
+    const pStart = Number(cryptoPrevYearEndPrices[sym] || 0);
+    if (pStart > 0) {
+      const startQty = Math.max(0, round6(endQty - o.buyQty + o.sellQty));
+      const symCryptoPnl = round2((endVal - startQty * pStart) + (o.sellVal - o.buyVal));
+      cryptoPnl += symCryptoPnl;
+      perSymbol.push({ symbol: sym, ytd_pnl: symCryptoPnl, is_crypto: true });
+    }
+  }
+
+  // Net brokerage cash interest & margin fees recorded in SQLite during target year
+  const acctRows = db.prepare(`
+    SELECT id FROM accounts
+    WHERE lower(institution) LIKE lower(?) AND account_group = 'investments' AND is_hidden = 0
+  `).all(`%${brokerage}%`);
+  let interestNet = 0;
+  if (acctRows.length > 0) {
+    const ph = acctRows.map(() => '?').join(',');
+    const txRows = db.prepare(`
+      SELECT amount, tx_type, original_category, merchant
+      FROM transactions
+      WHERE excluded = 0 AND account_id IN (${ph}) AND date >= ? AND date <= ?
+    `).all(...acctRows.map(a => a.id), `${year}-01-01`, asOf);
+    for (const t of txRows) {
+      const cat = String(t.original_category || '').toLowerCase();
+      const m = String(t.merchant || '').toLowerCase();
+      if (cat === 'interest' || m.includes('interest earned')) {
+        interestNet += Math.abs(Number(t.amount || 0));
+      } else if (cat === 'margin expense' || m.includes('margin used') || cat === 'management fee') {
+        interestNet -= Math.abs(Number(t.amount || 0));
+      }
+    }
+  }
+
+  // Month-by-month exact equity holdings & Modified Dietz returns for target year
+  const months = [];
+  const endMon = Math.min(12, Number(curYm.slice(5, 7)) || 12);
+  for (let m = 1; m <= endMon; m++) {
+    months.push(`${year}-${String(m).padStart(2, '0')}`);
+  }
+
+  // Merge live prices into current month's price map
+  const pxBySym = {};
+  for (const sym of allEqSyms) {
+    pxBySym[sym] = { ...(monthEndPricesSplit[sym] || {}) };
+    if (curEqMap[sym] && Number(curEqMap[sym].last_price || 0) > 0) {
+      pxBySym[sym][curYm] = Number(curEqMap[sym].last_price);
+    }
+  }
+
+  const qtyAtMonthEnd = {};
+  qtyAtMonthEnd[curYm] = {};
+  for (const sym of allEqSyms) {
+    qtyAtMonthEnd[curYm][sym] = Number(curEqMap[sym]?.quantity || 0);
+  }
+  const mBuys = {};
+  const mSells = {};
+  for (const ym of months) { mBuys[ym] = 0; mSells[ym] = 0; }
+  for (const ym of months) {
+    for (const o of ordersByYm[ym] || []) {
+      if (o.side === 'buy') mBuys[ym] += o.val;
+      else mSells[ym] += o.val;
+    }
+  }
+  for (const syn of syntheticIpoAcquisitions) {
+    if (mBuys[syn.ym] !== undefined) mBuys[syn.ym] += syn.cost;
+  }
+
+  for (let i = months.length - 1; i >= 0; i--) {
+    const ym = months[i];
+    const pYm = i === 0 ? prevYm : months[i - 1];
+    const curQ = { ...(qtyAtMonthEnd[ym] || {}) };
+    for (const o of ordersByYm[ym] || []) {
+      if (o.side === 'buy') curQ[o.sym] = (curQ[o.sym] || 0) - o.qty;
+      else curQ[o.sym] = (curQ[o.sym] || 0) + o.qty;
+    }
+    for (const syn of syntheticIpoAcquisitions) {
+      if (syn.ym === ym) curQ[syn.sym] = (curQ[syn.sym] || 0) - syn.qty;
+    }
+    for (const sym of Object.keys(curQ)) {
+      if (Math.abs(curQ[sym]) < 1e-5) curQ[sym] = 0;
+    }
+    qtyAtMonthEnd[pYm] = curQ;
+  }
+
+  const monthlyReturns = {};
+  const monthlyPnlUsd = {};
+  const monthlyEquityValues = {};
+  let twr = 1;
+  for (let i = 0; i < months.length; i++) {
+    const ym = months[i];
+    const pYm = i === 0 ? prevYm : months[i - 1];
+    let vStart = 0;
+    let vEnd = 0;
+    for (const sym of allEqSyms) {
+      const q0 = Math.max(0, qtyAtMonthEnd[pYm]?.[sym] || 0);
+      const q1 = Math.max(0, qtyAtMonthEnd[ym]?.[sym] || 0);
+      vStart += q0 * Number(pxBySym[sym]?.[pYm] || 0);
+      vEnd += q1 * Number(pxBySym[sym]?.[ym] || 0);
+    }
+    const netFlow = (mBuys[ym] || 0) - (mSells[ym] || 0);
+    const mPnl = (vEnd - vStart) - netFlow;
+    const denom = vStart + 0.5 * netFlow;
+    const mRet = denom > 1 ? round2((mPnl / denom) * 100) : 0;
+    monthlyReturns[ym] = mRet;
+    monthlyPnlUsd[ym] = round2(mPnl);
+    monthlyEquityValues[ym] = round2(vEnd);
+    twr *= (1 + mRet / 100);
+  }
+
+  const computedYtdPnl = round2(eqPricePnl + ipoPnl + cryptoPnl + divEst + interestNet);
+  const ytdTwrPct = round2((twr - 1) * 100);
+  const sorted = [...perSymbol].sort((a, b) => a.ytd_pnl - b.ytd_pnl);
+
+  return {
+    as_of: asOf,
+    year,
+    brokerage,
+    computed: true,
+    computed_ytd_pnl: computedYtdPnl,
+    ytd_twr_pct: ytdTwrPct,
+    tax_realized_ytd: round2(taxRealizedYtd),
+    recent_30d_realized: round2(recent30dRealized),
+    breakdown: {
+      equity_price_pnl: round2(eqPricePnl),
+      ipo_pnl: round2(ipoPnl),
+      crypto_pnl: round2(cryptoPnl),
+      dividends_est: round2(divEst),
+      interest_net: round2(interestNet),
+    },
+    monthly_returns: monthlyReturns,
+    monthly_pnl_usd: monthlyPnlUsd,
+    monthly_equity_values: monthlyEquityValues,
+    top_losers: sorted.filter(x => x.ytd_pnl < 0).slice(0, 6),
+    top_winners: sorted.filter(x => x.ytd_pnl > 0).slice(-6).reverse(),
+  };
+}
+
 export function isMarketHistoricalsPayload(data, filename = '') {
   return Boolean(
     String(filename || '').startsWith('market_historicals') ||
     (data?.sp500_monthly_returns && typeof data.sp500_monthly_returns === 'object') ||
-    (data?.holdings_monthly_returns && typeof data.holdings_monthly_returns === 'object')
+    (data?.holdings_monthly_returns && typeof data.holdings_monthly_returns === 'object') ||
+    (data?.mtm_inputs && typeof data.mtm_inputs === 'object')
   );
 }
 
@@ -1515,11 +1943,35 @@ export function ingestMarketHistoricals(db, data) {
   const mergedSpy = { ...prevSpy, ...(data?.sp500_monthly_returns || {}) };
   setMeta(db, 'sp500_benchmark', mergedSpy);
 
+  // If raw order + historical price inputs are provided, compute true Mark-to-Market YTD P&L dynamically
+  let computedMtm = null;
+  if (data?.mtm_inputs && typeof data.mtm_inputs === 'object') {
+    const inputs = { ...data.mtm_inputs, as_of: data.mtm_inputs.as_of || data.as_of || getTodayIso() };
+    setMeta(db, 'mtm_order_inputs', inputs);
+    computedMtm = computeOrderBasedMtmPerformance(db, inputs);
+  }
+
   let holdMonths = 0;
   let coveredValue = 0;
   if (data?.holdings_monthly_returns && typeof data.holdings_monthly_returns === 'object') {
     const prevHold = getMeta(db, 'holdings_monthly_returns', {}) || {};
     const mergedHold = { ...(prevHold.monthly_returns || {}), ...data.holdings_monthly_returns };
+
+    // When order-based actual MTM monthly returns exist for a brokerage (e.g. Robinhood) AND non-order holdings
+    // monthly returns are provided, blend actual MTM for that brokerage with ETF returns for the rest!
+    if (computedMtm && data?.non_mtm_monthly_returns && typeof data.non_mtm_monthly_returns === 'object') {
+      const nonMtmWeight = Number(data.non_mtm_covered_value || 0);
+      for (const [ym, rhRet] of Object.entries(computedMtm.monthly_returns || {})) {
+        const rhW = Number(computedMtm.monthly_equity_values?.[ym] || 0);
+        const otherRet = Number(data.non_mtm_monthly_returns[ym]);
+        if (rhW > 0 && nonMtmWeight > 0 && Number.isFinite(otherRet)) {
+          mergedHold[ym] = round2((rhW * rhRet + nonMtmWeight * otherRet) / (rhW + nonMtmWeight));
+        } else if (rhW > 0) {
+          mergedHold[ym] = rhRet;
+        }
+      }
+    }
+
     holdMonths = Object.keys(mergedHold).length;
     const incomingCovered = Number(data.covered_value);
     const prevCovered = Number(prevHold.covered_value);
@@ -1538,14 +1990,39 @@ export function ingestMarketHistoricals(db, data) {
       source: data.source || 'robinhood-trading-mcp',
       monthly_returns: mergedHold,
       covered_value: coveredValue,
-      note: 'Tracked Robinhood equities/ETFs backtest (current weights, dividend-adjusted) vs real SPY',
+      note: data.note || prevHold.note || 'Blended order-reconstructed MTM + ETF historicals vs SPY',
     });
+  }
+
+  if (computedMtm) {
+    const baseRp = data?.realized_pnl && typeof data.realized_pnl === 'object' ? data.realized_pnl : {};
+    setMeta(db, 'realized_pnl', {
+      as_of: computedMtm.as_of,
+      source: 'order-based-mtm',
+      computed: true,
+      actual_ytd_gain: computedMtm.computed_ytd_pnl,
+      actual_ytd_twr_pct: computedMtm.ytd_twr_pct,
+      ytd_gain: baseRp.ytd_gain != null ? Number(baseRp.ytd_gain) : computedMtm.tax_realized_ytd,
+      ytd_rate_pct: baseRp.ytd_rate_pct ?? null,
+      three_month_gain: baseRp.three_month_gain ?? null,
+      three_month_rate_pct: baseRp.three_month_rate_pct ?? null,
+      recent_30d_gain: baseRp.recent_30d_gain != null ? Number(baseRp.recent_30d_gain) : computedMtm.recent_30d_realized,
+      recent_window_label: baseRp.recent_window_label || 'Last 30d',
+      breakdown: computedMtm.breakdown,
+      top_losers: computedMtm.top_losers,
+      top_winners: computedMtm.top_winners,
+      accounts_covered: baseRp.accounts_covered || [`${computedMtm.brokerage}`],
+    });
+  } else if (data?.realized_pnl && typeof data.realized_pnl === 'object') {
+    setMeta(db, 'realized_pnl', { ...data.realized_pnl, as_of: data.realized_pnl.as_of || data.as_of || getTodayIso() });
   }
   return {
     source: 'market-historicals',
     sp500_months: Object.keys(mergedSpy).length,
     holdings_months: holdMonths,
     covered_value: coveredValue,
+    computed_ytd_pnl: computedMtm ? computedMtm.computed_ytd_pnl : null,
+    computed_ytd_twr_pct: computedMtm ? computedMtm.ytd_twr_pct : null,
   };
 }
 
@@ -1937,10 +2414,43 @@ export function buildNotionHubMarkdown(db, month = null) {
   );
 
   if (inv && inv.total_value > 0) {
+    const fmtSigned = (n) => `${Number(n || 0) >= 0 ? '+' : '-'}${fmt(Math.abs(Number(n || 0)))}`;
+    const invBullets = [
+      `- **Total Investments:** ${fmt(inv.total_value)} | **Open Unrealized P&L:** ${fmtSigned(inv.holdings_unrealized_pnl)} (${inv.holdings_unrealized_pnl_pct >= 0 ? '+' : ''}${inv.holdings_unrealized_pnl_pct}% on ${fmt(inv.holdings_cost_basis)} cost basis)`,
+    ];
+    if (inv.realized_pnl) {
+      const rp = inv.realized_pnl;
+      const actualStr = rp.actual_ytd_gain != null
+        ? `**Robinhood Actual 2026 YTD (Mark-to-Market):** ${fmtSigned(rp.actual_ytd_gain)} | `
+        : '';
+      const recentStr = rp.recent_30d_gain != null
+        ? ` | **Recent Closed (${escapeMdCell(rp.recent_window_label || '30d')}):** ${fmtSigned(rp.recent_30d_gain)}`
+        : '';
+      invBullets.push(
+        `- ${actualStr}**Tax Realized P&L (YTD, incl. pre-2026 cost basis):** ${fmtSigned(rp.ytd_gain)}${rp.ytd_rate_pct != null ? ` (${rp.ytd_rate_pct >= 0 ? '+' : ''}${rp.ytd_rate_pct}%)` : ''}${recentStr}`
+      );
+    }
+    const perf = inv.performance_series || [];
+    if (perf.length >= 2) {
+      const latestYr = perf[perf.length - 1]?.month?.slice(0, 4);
+      const firstYrIdx = latestYr ? perf.findIndex(p => p.month.startsWith(latestYr)) : 0;
+      const ytdBaseIdx = firstYrIdx > 0 ? firstYrIdx - 1 : 0;
+      const ytdBase = perf[ytdBaseIdx];
+      const lastPt = perf[perf.length - 1];
+      const rel = (cur, base) => round2((((1 + cur / 100) / Math.max(0.01, 1 + base / 100)) - 1) * 100);
+      const ytdPort = rel(lastPt.portfolio_pct, ytdBase.portfolio_pct);
+      const ytdSpy = rel(lastPt.sp500_pct, ytdBase.sp500_pct);
+      const m3Base = perf[Math.max(0, perf.length - 4)];
+      const m3Port = rel(lastPt.portfolio_pct, m3Base.portfolio_pct);
+      const m3Spy = rel(lastPt.sp500_pct, m3Base.sp500_pct);
+      invBullets.push(
+        `- **Holdings Backtest (static weights, not actual YTD):** YTD ${ytdPort >= 0 ? '+' : ''}${ytdPort}% vs SPY ${ytdSpy >= 0 ? '+' : ''}${ytdSpy}% · 3M ${m3Port >= 0 ? '+' : ''}${m3Port}% vs SPY ${m3Spy >= 0 ? '+' : ''}${m3Spy}% · ALL ${inv.portfolio_return_pct >= 0 ? '+' : ''}${inv.portfolio_return_pct}% vs SPY ${inv.sp500_return_pct >= 0 ? '+' : ''}${inv.sp500_return_pct}%`
+      );
+    }
     lines.push(
       '## Investments Panorama',
       '',
-      `- **Total Investments:** ${fmt(inv.total_value)} | **Return (${escapeMdCell(inv.data_source || 'n/a')}):** ${inv.portfolio_return_pct >= 0 ? '+' : ''}${inv.portfolio_return_pct}% vs S&P 500 ${inv.sp500_return_pct >= 0 ? '+' : ''}${inv.sp500_return_pct}% (Alpha ${inv.alpha_pct >= 0 ? '+' : ''}${inv.alpha_pct}%)`,
+      ...invBullets,
       '',
       '| Asset Class | Value | Allocation |',
       '| :--- | ---: | ---: |',

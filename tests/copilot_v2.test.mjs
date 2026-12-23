@@ -22,6 +22,8 @@ import {
 } from '../server/db.mjs';
 import {
   ingestChatGPTJson,
+  ingestMarketHistoricals,
+  computeOrderBasedMtmPerformance,
   detectAndUpsertRecurrings,
   buildNotionHubMarkdown,
   ruleMatchesTransaction,
@@ -2286,6 +2288,134 @@ test('28. #50 Mutations, CSV filter parity, receipt split/unsplit, dev_server OS
     }
   } finally {
     await new Promise(resolve => server.close(resolve));
+    env.cleanup();
+  }
+});
+
+test('29. Order-based Mark-to-Market YTD engine: legacy sales, mid-year buys, IPO allocations & live recompute', () => {
+  const env = makeTempDb('mtm_ytd');
+  try {
+    const { db } = env;
+    const rh = createAccount(db, { name: 'Robinhood Individual', institution: 'Robinhood', account_group: 'investments', balance: 50000 });
+    // Open holdings on 2026-03-15:
+    // 1) QQQ: 10 sh bought mid-year @ $500, now $450 (-$500 MTM)
+    // 2) NEWIPO: 5 sh IPO Access @ $100, now $120 (+$100 MTM; no 2025-12 price)
+    upsertHolding(db, { symbol: 'QQQ', brokerage: 'Robinhood', account_id: rh.id, asset_class: 'etf', quantity: 10, avg_cost: 500, last_price: 450 });
+    upsertHolding(db, { symbol: 'NEWIPO', brokerage: 'Robinhood', account_id: rh.id, asset_class: 'equity', quantity: 5, avg_cost: 100, last_price: 120 });
+
+    // Orders in 2026:
+    // - Sold 100 sh of LEGACY @ $160 (was $200 on 2025-12-31, even though tax cost basis from 2023 was $50 -> tax gain +$11,000, MTM 2026 loss -$4,000!)
+    // - Bought 10 sh of QQQ @ $500
+    // - Bought 10 sh of NEWIPO @ $100, sold 10 sh @ $90 (-$100 realized) + 5 IPO Access shares still open (+$100 unrealized) -> net $0
+    const res = ingestMarketHistoricals(db, {
+      as_of: '2026-03-15',
+      sp500_monthly_returns: { '2026-01': 1, '2026-02': -2, '2026-03': -3 },
+      holdings_monthly_returns: { '2026-01': 0, '2026-02': 0, '2026-03': 0 },
+      mtm_inputs: {
+        year: 2026,
+        brokerage: 'Robinhood',
+        equity_orders: [
+          { symbol: 'LEGACY', side: 'sell', cumulative_quantity: 100, average_price: 160, created_at: '2026-02-15T15:00:00Z' },
+          { symbol: 'QQQ', side: 'buy', cumulative_quantity: 10, average_price: 500, created_at: '2026-01-20T15:00:00Z' },
+          { symbol: 'NEWIPO', side: 'buy', cumulative_quantity: 10, average_price: 100, created_at: '2026-03-02T15:00:00Z' },
+          { symbol: 'NEWIPO', side: 'sell', cumulative_quantity: 10, average_price: 90, created_at: '2026-03-05T15:00:00Z' },
+        ],
+        realized_trades: [
+          { symbol: 'LEGACY', realized_gain: 11000, timestamp: '2026-02-15T15:00:00Z' },
+          { symbol: 'NEWIPO', realized_gain: -100, timestamp: '2026-03-05T15:00:00Z' },
+        ],
+        month_end_prices_split: {
+          LEGACY: { '2025-12': 200, '2026-01': 190, '2026-02': 160, '2026-03': 155 },
+          QQQ: { '2025-12': 480, '2026-01': 490, '2026-02': 470, '2026-03': 450 },
+          NEWIPO: { '2026-03': 120 },
+        },
+        prev_year_end_prices_all: {
+          LEGACY: 200,
+          QQQ: 480,
+        },
+      },
+    });
+
+    // Exact 2026 MTM: LEGACY (-$4,000) + QQQ (-$500) + NEWIPO (-$100 + $100 = $0) = -$4,500
+    assert.equal(res.computed_ytd_pnl, -4500);
+    const st = getDashboardState(db, { month: '2026-03', asOf: '2026-03-15' });
+    assert.equal(st.investments.realized_pnl.computed, true);
+    assert.equal(st.investments.realized_pnl.actual_ytd_gain, -4500);
+    assert.equal(st.investments.realized_pnl.ytd_gain, 10900); // Tax realized still tracked separately!
+    assert.ok(st.investments.realized_pnl.actual_ytd_twr_pct < 0);
+
+    // Verify zero-cost-basis guard in Plaid holdings ingestion doesn't fabricate fake gains
+    const ch = createAccount(db, { name: 'Self-Directed', institution: 'Demo Brokerage', account_group: 'investments', mask: '9001', balance: 10000 });
+    ingestChatGPTJson(db, {
+      as_of: '2026-03-15',
+      accounts: [],
+      transactions: [],
+      holdings: [
+        { institution: 'Demo Brokerage', account_name: 'Self-Directed', mask: '9001', symbol: 'VGT', name: 'Vanguard IT ETF', asset_class: 'etf', quantity: 100, cost_basis: 11000, avg_cost: 110, last_price: 100, market_value: 10000 },
+        { institution: 'Demo Brokerage', account_name: 'Self-Directed', mask: '9001', symbol: 'NOBASIS', name: 'Zero Basis Fund', asset_class: 'etf', quantity: 10, cost_basis: null, avg_cost: null, last_price: 100, market_value: 1000 },
+      ],
+    });
+    const st2 = getDashboardState(db, { month: '2026-03', asOf: '2026-03-15' });
+    // Only holdings with basis > 0 contribute to unrealized PnL: QQQ(-500) + NEWIPO(+100) + VGT(-1000) = -1400 (NOBASIS excluded!)
+    assert.equal(st2.investments.holdings_unrealized_pnl, -1400);
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('30. Net Worth History 100% cash-flow conservation (lump-sum equity liquidation) & Muse Plaid v2 taxonomy', () => {
+  const env = makeTempDb('nw_conservation_muse');
+  try {
+    const { db } = env;
+    const chk = createAccount(db, { name: 'Checking', institution: 'Demo Bank', account_group: 'cash', mask: '1001', balance: 150000 });
+    const brok = createAccount(db, { name: 'Brokerage', institution: 'Demo Broker', account_group: 'investments', mask: '2002', balance: 900000 });
+    const cc = createAccount(db, { name: 'Credit Card', institution: 'Demo Bank', account_group: 'credit', mask: '3003', balance: 5000 });
+
+    // 2026 lump-sum stock plan liquidation (+$200,000 income in April) + regular spending ($10,000/mo in Apr-May)
+    createTransaction(db, { date: '2026-04-24', merchant: 'Employer Stock Plan Liquidation', amount: -200000, tx_type: 'income', account_id: chk.id });
+    createTransaction(db, { date: '2026-04-15', merchant: 'Groceries', amount: 10000, tx_type: 'regular', category_id: 'groceries', account_id: cc.id });
+    createTransaction(db, { date: '2026-05-15', merchant: 'Groceries', amount: 10000, tx_type: 'regular', category_id: 'groceries', account_id: cc.id });
+    // Portfolio returns: 0% flat so net worth delta must equal 100% of net cash flow (+$180,000 from Mar -> May)
+    ingestMarketHistoricals(db, {
+      as_of: '2026-05-31',
+      sp500_monthly_returns: { '2026-03': 0, '2026-04': 0, '2026-05': 0 },
+      holdings_monthly_returns: { '2026-03': 0, '2026-04': 0, '2026-05': 0 },
+    });
+
+    const st = getDashboardState(db, { month: '2026-05', asOf: '2026-05-31' });
+    const mar = st.net_worth_history.find(p => p.month === '2026-03');
+    const may = st.net_worth_history.find(p => p.month === '2026-05');
+    assert.ok(mar && may, 'Expected Mar and May net worth history points');
+    // Ending NW = 150k + 900k - 5k = $1,045,000. Net cash flow in Apr+May = +$180,000 -> Mar NW must be $865,000!
+    assert.equal(may.net_worth, 1045000);
+    assert.equal(mar.net_worth, 865000);
+
+    // Muse Plaid v2 taxonomy ingestion + cross-source dedup
+    const wf = createAccount(db, { name: 'Automated Portfolio', institution: 'Demo Robo', account_group: 'investments', mask: '4004', balance: 25000 });
+    const museRes = ingestChatGPTJson(db, {
+      as_of: '2026-05-31',
+      accounts: [],
+      transactions: [
+        { date: '2026-05-22', merchant: 'Demo Bistro', amount: 85, account: 'Credit Card', mask: '3003', category: 'FOOD_AND_DRINK_RESTAURANT', pending: true },
+        { date: '2026-05-22', merchant: 'VWO - automated transaction - BUY', amount: 50, account: 'Automated Portfolio', mask: '4004', category: 'INVESTMENT_BUY_BUY', pending: false },
+        { date: '2026-05-21', merchant: 'VCIT - automated transaction -', amount: -20, account: 'Automated Portfolio', mask: '4004', category: 'INVESTMENT_CASH_DEPOSIT', pending: false },
+        { date: '2026-05-21', merchant: 'Payment', amount: -500, account: 'Credit Card', mask: '3003', category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT', pending: false },
+        { date: '2026-05-21', merchant: 'Employer Payroll', amount: -8000, account: 'Checking', mask: '1001', category: 'INCOME_SALARY', pending: false },
+      ],
+    }, { txSource: 'muse', syncSource: 'muse-app' });
+    assert.equal(museRes.inserted, 5);
+    const bistro = db.prepare("SELECT tx_type, category_id FROM transactions WHERE merchant = 'Demo Bistro'").get();
+    assert.equal(bistro.tx_type, 'regular');
+    assert.equal(bistro.category_id, 'dining');
+    const vwo = db.prepare("SELECT tx_type FROM transactions WHERE raw_merchant LIKE 'VWO%'").get();
+    assert.equal(vwo.tx_type, 'investment');
+    const vcit = db.prepare("SELECT tx_type FROM transactions WHERE raw_merchant LIKE 'VCIT%'").get();
+    assert.equal(vcit.tx_type, 'investment');
+    const pay = db.prepare("SELECT tx_type FROM transactions WHERE raw_merchant = 'Payment'").get();
+    assert.equal(pay.tx_type, 'transfer');
+    const sal = db.prepare("SELECT tx_type FROM transactions WHERE raw_merchant = 'Employer Payroll'").get();
+    assert.equal(sal.tx_type, 'income');
+  } finally {
     env.cleanup();
   }
 });

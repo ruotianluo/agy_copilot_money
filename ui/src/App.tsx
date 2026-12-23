@@ -2005,20 +2005,56 @@ export default function App() {
             )}
 
             <section className="kpi-strip">
-              <div className="kpi-card">
+              <div
+                className="kpi-card"
+                role="button"
+                tabIndex={0}
+                style={{ cursor: 'pointer' }}
+                onClick={() => {
+                  setSearch('');
+                  setCatFilter('all');
+                  setAcctFilter('all');
+                  setTagFilter('all');
+                  setTxTypeFilter('regular');
+                  setTab('transactions');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSearch('');
+                    setCatFilter('all');
+                    setAcctFilter('all');
+                    setTagFilter('all');
+                    setTxTypeFilter('regular');
+                    setTab('transactions');
+                  }
+                }}
+              >
                 <div className="kpi-label">
                   {tr(`Spent (${fmtMonth(month, state.custom_start, state.custom_end)})`, `支出（${fmtMonth(month, state.custom_start, state.custom_end)}）`)}
                 </div>
                 <div className="kpi-value tabular">{fmtMoney(s.total_spent)}</div>
                 <div className="kpi-sub">
                   {isZh
-                    ? `不含 ${fmtMoney(s.transfer_volume, true)} 转账${s.excluded_category_spent > 0 ? ` · 不计入预算 ${fmtMoney(s.excluded_category_spent, true)}` : ''}`
-                    : `Excludes ${fmtMoney(s.transfer_volume, true)} transfers${s.excluded_category_spent > 0 ? ` · ${fmtMoney(s.excluded_category_spent, true)} excl.` : ''}`}
+                    ? `不含 ${fmtMoney(s.transfer_volume, true)} 转账${s.excluded_category_spent > 0 ? ` · 不计入预算 ${fmtMoney(s.excluded_category_spent, true)}` : ''} · 查看明细 →`
+                    : `Excludes ${fmtMoney(s.transfer_volume, true)} transfers${s.excluded_category_spent > 0 ? ` · ${fmtMoney(s.excluded_category_spent, true)} excl.` : ''} · Spending →`}
                 </div>
               </div>
 
               {isSingleMonth ? (
-                <div className="kpi-card">
+                <div
+                  className="kpi-card"
+                  role="button"
+                  tabIndex={0}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setTab('categories')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setTab('categories');
+                    }
+                  }}
+                >
                   <div className="kpi-label">{tr('Left to Spend', '剩余预算')}</div>
                   <div className={`kpi-value tabular ${effectiveLeft >= 0 ? 'text-emerald' : 'text-rose'}`}>
                     {effectiveLeft >= 0 ? fmtMoney(effectiveLeft) : `-${fmtMoney(Math.abs(effectiveLeft))}`}
@@ -2026,25 +2062,37 @@ export default function App() {
                   <div className="kpi-sub">
                     {hasRolloverDiff
                       ? tr(
-                          `of ${fmtMoney(effectiveBudget)} w/ rollover (${fmtMoney(baseBudget)} base)`,
-                          `含结转总预算 ${fmtMoney(effectiveBudget)}（基础 ${fmtMoney(baseBudget)}）`
+                          `of ${fmtMoney(effectiveBudget)} w/ rollover (${fmtMoney(baseBudget)} base) · Budgets →`,
+                          `含结转总预算 ${fmtMoney(effectiveBudget)}（基础 ${fmtMoney(baseBudget)}）· 查看预算 →`
                         )
-                      : tr(`of ${fmtMoney(baseBudget)} monthly budget`, `本月预算总额 ${fmtMoney(baseBudget)}`)}
+                      : tr(`of ${fmtMoney(baseBudget)} monthly budget · Budgets →`, `本月预算总额 ${fmtMoney(baseBudget)} · 查看预算 →`)}
                   </div>
                 </div>
               ) : (
-                <div className="kpi-card">
+                <div
+                  className="kpi-card"
+                  role="button"
+                  tabIndex={0}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setTab('categories')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setTab('categories');
+                    }
+                  }}
+                >
                   <div className="kpi-label">{tr('Avg Monthly Spend', '月均支出')}</div>
                   <div className="kpi-value tabular">{fmtMoney(avgMonthlySpend)}</div>
                   <div className="kpi-sub">
                     {periodMonths > 1
                       ? tr(
-                          `Across ${periodMonths} mos · base ${fmtMoney(baseBudget)}/mo`,
-                          `共 ${periodMonths} 个月 · 基础预算 ${fmtMoney(baseBudget)}/月`
+                          `Across ${periodMonths} mos · base ${fmtMoney(baseBudget)}/mo · Budgets →`,
+                          `共 ${periodMonths} 个月 · 基础预算 ${fmtMoney(baseBudget)}/月 · 查看预算 →`
                         )
                       : tr(
-                          `${fmtMonth(month, state.custom_start, state.custom_end)} · base ${fmtMoney(baseBudget)}/mo`,
-                          `${fmtMonth(month, state.custom_start, state.custom_end)} · 基础预算 ${fmtMoney(baseBudget)}/月`
+                          `${fmtMonth(month, state.custom_start, state.custom_end)} · base ${fmtMoney(baseBudget)}/mo · Budgets →`,
+                          `${fmtMonth(month, state.custom_start, state.custom_end)} · 基础预算 ${fmtMoney(baseBudget)}/月 · 查看预算 →`
                         )}
                   </div>
                 </div>

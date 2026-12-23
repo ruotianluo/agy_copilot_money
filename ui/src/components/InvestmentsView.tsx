@@ -49,7 +49,7 @@ export const InvestmentsView: React.FC<Props> = ({
   onUpdateAccountClass,
 }) => {
   const { tr, isZh, assetClassLabel, fmtMonthCompact } = useI18n();
-  const [perfRange, setPerfRange] = useState<'3m' | '6m' | 'ytd' | 'all'>('all');
+  const [perfRange, setPerfRange] = useState<'3m' | '6m' | 'ytd' | 'all'>('ytd');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [selectedSlice, setSelectedSlice] = useState<string | null>(null);
   const [holdingModal, setHoldingModal] = useState(false);
@@ -123,22 +123,27 @@ export const InvestmentsView: React.FC<Props> = ({
   const series = useMemo(() => {
     const raw = investments.performance_series || [];
     if (raw.length === 0) return [];
-    let sliced = raw;
+    let startIdx = 0;
     if (perfRange === '3m') {
-      sliced = raw.slice(-3);
+      // Include 1 prior month as 0% baseline so 3M spans all 3 full months (e.g. Sep -> Oct, Nov, Dec)
+      startIdx = Math.max(0, raw.length - 4);
     } else if (perfRange === '6m') {
-      sliced = raw.slice(-6);
+      // Include 1 prior month as 0% baseline so 6M spans all 6 full months
+      startIdx = Math.max(0, raw.length - 7);
     } else if (perfRange === 'ytd') {
       const latestYr = raw[raw.length - 1]?.month?.slice(0, 4);
-      sliced = latestYr ? raw.filter(p => p.month.startsWith(latestYr)) : raw;
+      const firstYrIdx = latestYr ? raw.findIndex(p => p.month.startsWith(latestYr)) : 0;
+      // Anchor on Dec of previous year (firstYrIdx - 1) so YTD includes January's return
+      startIdx = firstYrIdx > 0 ? firstYrIdx - 1 : Math.max(0, firstYrIdx);
     }
+    const sliced = raw.slice(startIdx);
     if (sliced.length === 0) return [];
-    const basePort = sliced[0].portfolio_pct;
-    const baseSp = sliced[0].sp500_pct;
+    const basePort = perfRange === 'all' ? 0 : sliced[0].portfolio_pct;
+    const baseSp = perfRange === 'all' ? 0 : sliced[0].sp500_pct;
     return sliced.map(p => ({
       ...p,
-      portfolio_rel: compoundRelReturn(p.portfolio_pct, basePort),
-      sp500_rel: compoundRelReturn(p.sp500_pct, baseSp),
+      portfolio_rel: perfRange === 'all' ? p.portfolio_pct : compoundRelReturn(p.portfolio_pct, basePort),
+      sp500_rel: perfRange === 'all' ? p.sp500_pct : compoundRelReturn(p.sp500_pct, baseSp),
     }));
   }, [investments.performance_series, perfRange]);
 
@@ -314,19 +319,64 @@ export const InvestmentsView: React.FC<Props> = ({
           <div className="kpi-sub tabular">{isZh ? `${fmtMoney(investments.total_value)} · 共 ${invAccounts.length} 个账户` : `${fmtMoney(investments.total_value)} across ${invAccounts.length} accounts`}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">{tr('Tracked Holdings P&L', '已跟踪持仓浮动盈亏')}</div>
+          <div className="kpi-label">{tr('Open Unrealized P&L', '当前持仓浮动盈亏')}</div>
           <div className={`kpi-value tabular ${investments.holdings_unrealized_pnl >= 0 ? 'text-emerald' : 'text-rose'}`}>
             {investments.holdings_unrealized_pnl >= 0 ? '+' : ''}{fmtMoney(investments.holdings_unrealized_pnl, true)}
           </div>
           <div className="kpi-sub tabular">
             {isZh
-              ? `${fmtPct(investments.holdings_unrealized_pnl_pct, true)}（明细市值 ${fmtMoney(investments.holdings_market_value, true)}）`
-              : `${fmtPct(investments.holdings_unrealized_pnl_pct, true)} on ${fmtMoney(investments.holdings_market_value, true)} itemized`}
+              ? `${fmtPct(investments.holdings_unrealized_pnl_pct, true)} · 今日 ${investments.holdings_day_change >= 0 ? '+' : ''}${fmtMoney(investments.holdings_day_change, true)}`
+              : `${fmtPct(investments.holdings_unrealized_pnl_pct, true)} · Today ${investments.holdings_day_change >= 0 ? '+' : ''}${fmtMoney(investments.holdings_day_change, true)}`}
           </div>
         </div>
+        {investments.realized_pnl ? (
+          (() => {
+            const rp = investments.realized_pnl;
+            const hasActual = rp.actual_ytd_gain != null;
+            const headlineVal = hasActual ? rp.actual_ytd_gain! : rp.ytd_gain;
+            return (
+              <div className="kpi-card">
+                <div className="kpi-label">
+                  <span>{hasActual ? tr('Robinhood Actual YTD', 'Robinhood 今年实际盈亏') : tr('Realized P&L', '已实现盈亏')}</span>
+                  <span className="badge badge-slate" style={{ padding: '1px 6px', fontSize: 10 }}>{tr('YTD', '今年')}</span>
+                </div>
+                <div className={`kpi-value tabular ${headlineVal >= 0 ? 'text-emerald' : 'text-rose'}`}>
+                  {headlineVal >= 0 ? '+' : ''}{fmtMoney(headlineVal, true)}
+                </div>
+                <div className="kpi-sub tabular" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  {hasActual ? (
+                    <>
+                      {rp.actual_ytd_twr_pct != null && (
+                        <span>{fmtPct(rp.actual_ytd_twr_pct, true)} {tr('TWR', '时间加权')}</span>
+                      )}
+                      <span>{isZh ? `税务已实现 ${rp.ytd_gain >= 0 ? '+' : ''}${fmtMoney(rp.ytd_gain, true)}` : `Tax ${rp.ytd_gain >= 0 ? '+' : ''}${fmtMoney(rp.ytd_gain, true)}`}</span>
+                    </>
+                  ) : (
+                    rp.ytd_rate_pct != null && <span>{fmtPct(rp.ytd_rate_pct, true)}</span>
+                  )}
+                  {rp.recent_30d_gain != null && (
+                    <span className={`badge tabular ${rp.recent_30d_gain >= 0 ? 'badge-emerald' : 'badge-rose'}`} style={{ padding: '1px 6px', fontSize: 10.5 }}>
+                      {isZh
+                        ? `近期平仓 ${rp.recent_30d_gain >= 0 ? '+' : ''}${fmtMoney(rp.recent_30d_gain, true)}`
+                        : `${rp.recent_window_label || 'Recent'} ${rp.recent_30d_gain >= 0 ? '+' : ''}${fmtMoney(rp.recent_30d_gain, true)}`}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })()
+        ) : (
+          <div className="kpi-card">
+            <div className="kpi-label">{tr("Today's Change (Live)", '今日实时涨跌')}</div>
+            <div className={`kpi-value tabular ${investments.holdings_day_change >= 0 ? 'text-emerald' : 'text-rose'}`}>
+              {investments.holdings_day_change >= 0 ? '+' : ''}{fmtMoney(investments.holdings_day_change)}
+            </div>
+            <div className="kpi-sub">{isZh ? `已跟踪 ${holdings.length} 项持仓` : `${holdings.length} tracked positions`}</div>
+          </div>
+        )}
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>{tr('Return vs S&P 500', '收益率对比标普 500')}</span>
+            <span>{investments.data_source === 'holdings_backtest' ? tr('Backtest vs S&P 500', '持仓回测对比标普 500') : tr('Return vs S&P 500', '收益率对比标普 500')}</span>
             <span className="badge badge-slate" style={{ padding: '1px 6px', fontSize: 10 }}>
               {perfRange === '3m' ? tr('3M', '近3月') : perfRange === '6m' ? tr('6M', '近6月') : perfRange === 'ytd' ? tr('YTD', '今年') : tr('ALL', '全部')}
             </span>
@@ -348,13 +398,6 @@ export const InvestmentsView: React.FC<Props> = ({
               <span>{tr('Insufficient history', '历史数据不足')}</span>
             )}
           </div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">{tr("Today's Change (Live)", '今日实时涨跌')}</div>
-          <div className={`kpi-value tabular ${investments.holdings_day_change >= 0 ? 'text-emerald' : 'text-rose'}`}>
-            {investments.holdings_day_change >= 0 ? '+' : ''}{fmtMoney(investments.holdings_day_change)}
-          </div>
-          <div className="kpi-sub">{isZh ? `已跟踪 ${holdings.length} 项持仓` : `${holdings.length} tracked positions`}</div>
         </div>
       </section>
 
