@@ -585,11 +585,13 @@ export function ingestChatGPTJson(db, payload, { txSource = 'chatgpt', syncSourc
       accountsUpserted++;
     }
 
-    // Optional Plaid/ChatGPT itemized holdings (non-Robinhood brokerages like Chase, Wealthfront, Schwab)
+    // Optional Plaid/ChatGPT/Muse itemized holdings (non-Robinhood brokerages)
     let holdingsUpserted = 0;
+    let holdingsPruned = 0;
     if (Array.isArray(payload.holdings) && payload.holdings.length > 0) {
       const BOND_ETFS = new Set(['VCIT', 'SCHP', 'LQD', 'BND', 'SGOV', 'AGG', 'TLT', 'TIP', 'VBTLX', 'BSV', 'BIV', 'MUB', 'SHY', 'IEF', 'BIL']);
       const INTL_SYMS = new Set(['IEMG', 'SCHF', 'VEA', 'VWO', 'VXUS', 'EFA', 'TSM', 'BABA', 'ASML', 'IXUS', 'IEFA', 'EEM']);
+      const seenHoldingIdsByAcct = new Map();
       const upsertPlaidHolding = db.prepare(`
         INSERT INTO holdings (
           id, account_id, account_mask, brokerage, region, symbol, name, asset_class, quantity, avg_cost, last_price, prev_close,
@@ -650,7 +652,25 @@ export function ingestChatGPTJson(db, payload, { txSource = 'chatgpt', syncSourc
           isCash ? 'Brokerage Cash' : String(h.name || sym).trim(),
           assetCls, qty, avg, px, prev, mv, basis, pnl, pnlPct, dayChg, dayPct, now
         );
+        if (acct?.id) {
+          if (!seenHoldingIdsByAcct.has(acct.id)) seenHoldingIdsByAcct.set(acct.id, new Set());
+          seenHoldingIdsByAcct.get(acct.id).add(hid);
+        }
         holdingsUpserted++;
+      }
+
+      // Prune closed/sold non-manual positions on every brokerage account covered by this fresh snapshot
+      if (!payload.partial_holdings) {
+        const listAcctHoldings = db.prepare('SELECT id FROM holdings WHERE account_id = ? AND is_manual = 0');
+        const delHolding = db.prepare('DELETE FROM holdings WHERE id = ?');
+        for (const [acctId, seenIds] of seenHoldingIdsByAcct.entries()) {
+          for (const row of listAcctHoldings.all(acctId)) {
+            if (!seenIds.has(row.id)) {
+              delHolding.run(row.id);
+              holdingsPruned++;
+            }
+          }
+        }
       }
     }
 

@@ -2358,6 +2358,18 @@ test('29. Order-based Mark-to-Market YTD engine: legacy sales, mid-year buys, IP
     const st2 = getDashboardState(db, { month: '2026-03', asOf: '2026-03-15' });
     // Only holdings with basis > 0 contribute to unrealized PnL: QQQ(-500) + NEWIPO(+100) + VGT(-1000) = -1400 (NOBASIS excluded!)
     assert.equal(st2.investments.holdings_unrealized_pnl, -1400);
+
+    // Verify fresh Plaid holdings snapshot automatically prunes sold/swapped positions (e.g., VGT -> XLK)
+    ingestChatGPTJson(db, {
+      as_of: '2026-03-16',
+      accounts: [],
+      transactions: [],
+      holdings: [
+        { institution: 'Demo Brokerage', account_name: 'Self-Directed', mask: '9001', symbol: 'XLK', name: 'Tech Select Sector SPDR', asset_class: 'etf', quantity: 50, cost_basis: 9500, avg_cost: 190, last_price: 200, market_value: 10000 },
+      ],
+    });
+    const chSyms = db.prepare('SELECT symbol FROM holdings WHERE account_id = ?').all(ch.id).map(r => r.symbol);
+    assert.deepEqual(chSyms, ['XLK']);
   } finally {
     env.cleanup();
   }
